@@ -25,6 +25,34 @@ const miniAuth = MiniAuth({
       },
     }),
   ],
+  callbacks: {
+    async jwt({ token, user }) {
+      if (!user) {
+        return token;
+      }
+
+      return {
+        ...token,
+        role: user.role ?? "user",
+      };
+    },
+    async session({ session, token }) {
+      return {
+        ...session,
+        user: session.user
+          ? {
+              ...session.user,
+              role:
+                typeof token.role === "string" ? token.role : session.user.role,
+            }
+          : undefined,
+        role: typeof token.role === "string" ? token.role : undefined,
+      };
+    },
+    async authorized({ auth }) {
+      return Boolean(auth?.user);
+    },
+  },
 });
 
 export const { handlers } = miniAuth;
