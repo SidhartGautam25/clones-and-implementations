@@ -1,0 +1,91 @@
+# ------------------------
+# OS / System files
+# ------------------------
+.DS_Store
+Thumbs.db
+
+# ------------------------
+# Logs
+# ------------------------
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ------------------------
+# Environment files
+# ------------------------
+.env
+.env.*
+*.env
+
+# ------------------------
+# Node.js / React / Next.js
+# ------------------------
+node_modules/
+.next/
+out/
+build/
+dist/
+.cache/
+.vercel/
+
+# ------------------------
+# Python / Django
+# ------------------------
+__pycache__/
+*.py[cod]
+*.sqlite3
+db.sqlite3
+*.pyo
+*.pyd
+.Python
+venv/
+env/
+ENV/
+.venv/
+
+# Django specific
+media/
+staticfiles/
+
+# ------------------------
+# Java / Spring / Spring Boot
+# ------------------------
+target/
+*.class
+*.jar
+*.war
+*.ear
+*.log
+
+# Maven
+.mvn/
+mvnw
+mvnw.cmd
+
+# Gradle
+.gradle/
+build/
+
+# ------------------------
+# IDE / Editor files
+# ------------------------
+.vscode/
+.idea/
+*.iml
+
+# ------------------------
+# Testing / Coverage
+# ------------------------
+coverage/
+*.lcov
+
+# ------------------------
+# Misc
+# ------------------------
+tmp/
+temp/
+*.swp
+*.swo
