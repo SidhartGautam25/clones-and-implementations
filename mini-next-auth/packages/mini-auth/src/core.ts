@@ -6,7 +6,7 @@ import { createMiddleware } from "./middleware.js";
 import { signIn, signOut } from "./react/useSession.js";
 
 export function MiniAuth(config: MiniAuthConfig) {
-  const { secret } = config;
+  const { secret, providers = [] } = config;
 
   async function auth(
     req?: Request | { headers: Headers }
@@ -24,7 +24,7 @@ export function MiniAuth(config: MiniAuthConfig) {
   }
 
   // 🔥 THIS is the missing piece
-  const handlers = createHandlers(secret);
+  const handlers = createHandlers(secret, providers);
   const middleware = createMiddleware(secret);
 
   return {

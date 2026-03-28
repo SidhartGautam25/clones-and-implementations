@@ -12,7 +12,7 @@ export function LoginForm() {
     e.preventDefault();
     setError("");
 
-    const res = await signIn({
+    const res = await signIn("credentials", {
       email,
       password,
       redirectTo: "/dashboard",

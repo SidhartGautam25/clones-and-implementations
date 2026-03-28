@@ -1,25 +1,45 @@
 // src/handlers.ts
 
 import { createToken, verifyToken } from "./jwt.js";
+import { Provider } from "./types.js";
 import {
   setSessionCookie,
   clearSessionCookie,
   getSessionFromCookie,
 } from "./cookie.js";
 
-export function createHandlers(secret: string) {
+function getCredentialsProvider(providers: Provider[]) {
+  return providers.find((provider) => provider.type === "credentials") ?? null;
+}
+
+export function createHandlers(secret: string, providers: Provider[] = []) {
   return {
     // LOGIN
     async login(req: Request) {
-      const { email, password } = await req.json();
+      const body = (await req.json()) as Record<string, string>;
+      const providerId = body.provider ?? "credentials";
+      const provider = getCredentialsProvider(providers);
 
-      if (email !== "navneet@test.com" || password !== "123456") {
+      if (!provider || provider.id !== providerId) {
+        return new Response("Provider not supported", { status: 400 });
+      }
+
+      const { provider: _provider, redirectTo: _redirectTo, ...credentials } =
+        body;
+
+      const user = await provider.authorize(credentials);
+
+      if (!user) {
         return new Response("Invalid credentials", { status: 401 });
       }
 
       const token = createToken(
         {
-          user: { id: "1", email },
+          user: {
+            id: user.id,
+            email: user.email,
+            role: user.role,
+          },
         },
         secret
       );

@@ -3,10 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 
 export type SignInOptions = {
-  email: string;
-  password: string;
   redirectTo?: string;
-};
+} & Record<string, string>;
 
 export type SignOutOptions = {
   /** Where to send the browser after the session cookie is cleared */
@@ -17,14 +15,14 @@ const DEFAULT_LOGIN_PATH = "/api/auth/login";
 const DEFAULT_SESSION_PATH = "/api/auth/session";
 const DEFAULT_LOGOUT_PATH = "/api/auth/logout";
 
-export async function signIn(options: SignInOptions) {
+export async function signIn(provider: string, options: SignInOptions) {
   const res = await fetch(DEFAULT_LOGIN_PATH, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
     body: JSON.stringify({
-      email: options.email,
-      password: options.password,
+      provider,
+      ...options,
     }),
   });
 

@@ -1,4 +1,5 @@
 export { MiniAuth } from "./core.js";
+export { CredentialsProvider } from "./providers.js";
 export * from "./types.js";
 export * from "./jwt.js";
 export * from "./cookie.js";
