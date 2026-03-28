@@ -1,14 +1,9 @@
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { LogoutButton } from "./logout-button";
 
 export default async function DashboardPage() {
-  const h = await headers();
-  const cookie = h.get("cookie") ?? "";
-  const session = await auth(
-    new Request("http://localhost", { headers: { cookie } })
-  );
+  const session = await auth();
 
   if (!session?.user) {
     redirect("/login");

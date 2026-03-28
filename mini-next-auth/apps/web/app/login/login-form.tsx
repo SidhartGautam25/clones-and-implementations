@@ -1,10 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { signIn } from "mini-auth";
 
 export function LoginForm() {
-  const router = useRouter();
   const [email, setEmail] = useState("navneet@test.com");
   const [password, setPassword] = useState("123456");
   const [error, setError] = useState("");
@@ -13,20 +12,15 @@ export function LoginForm() {
     e.preventDefault();
     setError("");
 
-    const res = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ email, password }),
+    const res = await signIn({
+      email,
+      password,
+      redirectTo: "/dashboard",
     });
 
     if (!res.ok) {
       setError("Invalid credentials (demo: navneet@test.com / 123456)");
-      return;
     }
-
-    router.push("/dashboard");
-    router.refresh();
   }
 
   return (
