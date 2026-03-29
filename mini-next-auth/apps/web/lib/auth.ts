@@ -69,7 +69,7 @@ const miniAuth = MiniAuth({
   },
 });
 
-export const { handlers } = miniAuth;
+export const { handlers, signIn, signOut } = miniAuth;
 
 export async function auth(req?: Request) {
   if (req) {
