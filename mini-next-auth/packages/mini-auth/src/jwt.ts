@@ -1,14 +1,7 @@
 import jwt from "jsonwebtoken";
+import { AuthToken } from "./types.js";
 
-type Payload = {
-  user: {
-    id: string;
-    email: string;
-    role?: string;
-  };
-};
-
-export function createToken(payload: Payload, secret: string) {
+export function createToken(payload: AuthToken, secret: string) {
   return jwt.sign(payload, secret, {
     expiresIn: "1d", // 1 day session
   });
@@ -17,7 +10,7 @@ export function createToken(payload: Payload, secret: string) {
 export function verifyToken(token: string, secret: string) {
   try {
     const decoded = jwt.verify(token, secret);
-    return decoded as Payload;
+    return decoded as AuthToken;
   } catch (err) {
     return null;
   }
@@ -86,9 +79,10 @@ export async function verifyTokenEdge(token: string, secret: string) {
       return null;
     }
 
-    const payload = JSON.parse(decodeBase64(toBase64(payloadPart))) as Payload & {
-      exp?: number;
-    };
+    const payload = JSON.parse(decodeBase64(toBase64(payloadPart))) as AuthToken &
+      {
+        exp?: number;
+      };
 
     if (payload.exp && Date.now() >= payload.exp * 1000) {
       return null;

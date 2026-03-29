@@ -1,7 +1,7 @@
 // src/handlers.ts
 
 import { createToken, verifyToken } from "./jwt.js";
-import { Provider } from "./types.js";
+import { AuthCallbacks, AuthToken, Provider, Session } from "./types.js";
 import {
   setSessionCookie,
   clearSessionCookie,
@@ -12,7 +12,27 @@ function getCredentialsProvider(providers: Provider[]) {
   return providers.find((provider) => provider.type === "credentials") ?? null;
 }
 
-export function createHandlers(secret: string, providers: Provider[] = []) {
+async function buildSession(
+  token: AuthToken,
+  callbacks?: AuthCallbacks
+): Promise<Session> {
+  const defaultSession: Session = { user: token.user };
+
+  if (!callbacks?.session) {
+    return defaultSession;
+  }
+
+  return callbacks.session({
+    session: defaultSession,
+    token,
+  });
+}
+
+export function createHandlers(
+  secret: string,
+  providers: Provider[] = [],
+  callbacks?: AuthCallbacks
+) {
   return {
     // LOGIN
     async login(req: Request) {
@@ -33,16 +53,22 @@ export function createHandlers(secret: string, providers: Provider[] = []) {
         return new Response("Invalid credentials", { status: 401 });
       }
 
-      const token = createToken(
-        {
-          user: {
-            id: user.id,
-            email: user.email,
-            role: user.role,
-          },
+      const defaultToken: AuthToken = {
+        user: {
+          id: user.id,
+          email: user.email,
+          role: user.role,
         },
-        secret
-      );
+      };
+
+      const tokenPayload = callbacks?.jwt
+        ? await callbacks.jwt({
+            token: defaultToken,
+            user,
+          })
+        : defaultToken;
+
+      const token = createToken(tokenPayload, secret);
 
       const res = new Response("Logged in");
 
@@ -74,12 +100,9 @@ export function createHandlers(secret: string, providers: Provider[] = []) {
         });
       }
 
-      return new Response(
-        JSON.stringify({
-          session: { user: decoded.user },
-        }),
-        { headers: jsonHeaders }
-      );
+      const session = await buildSession(decoded, callbacks);
+
+      return new Response(JSON.stringify({ session }), { headers: jsonHeaders });
     },
 
     // LOGOUT

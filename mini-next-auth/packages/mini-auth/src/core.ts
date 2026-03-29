@@ -1,4 +1,4 @@
-import { MiniAuthConfig, Session } from "./types.js";
+import { AuthToken, MiniAuthConfig, Session } from "./types.js";
 import { verifyToken } from "./jwt.js";
 import { getSessionFromCookie } from "./cookie.js";
 import { createHandlers } from "./handlers.js";
@@ -6,7 +6,20 @@ import { createMiddleware } from "./middleware.js";
 import { signIn, signOut } from "./react/useSession.js";
 
 export function MiniAuth(config: MiniAuthConfig) {
-  const { secret, providers = [] } = config;
+  const { secret, providers = [], callbacks } = config;
+
+  async function buildSession(token: AuthToken): Promise<Session> {
+    const defaultSession: Session = { user: token.user };
+
+    if (!callbacks?.session) {
+      return defaultSession;
+    }
+
+    return callbacks.session({
+      session: defaultSession,
+      token,
+    });
+  }
 
   async function auth(
     req?: Request | { headers: Headers }
@@ -20,12 +33,11 @@ export function MiniAuth(config: MiniAuthConfig) {
     const decoded = verifyToken(token, secret);
     if (!decoded) return null;
 
-    return { user: decoded.user };
+    return buildSession(decoded);
   }
 
-  // 🔥 THIS is the missing piece
-  const handlers = createHandlers(secret, providers);
-  const middleware = createMiddleware(secret);
+  const handlers = createHandlers(secret, providers, callbacks);
+  const middleware = createMiddleware(secret, callbacks);
 
   return {
     auth,
