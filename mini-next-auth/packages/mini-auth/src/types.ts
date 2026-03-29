@@ -5,6 +5,7 @@ export interface MiniAuthConfig {
   pages?: AuthPages;
   session?: SessionConfig;
   adapter?: AuthAdapter;
+  getCookieHeader?: () => Awaitable<string | null>;
 }
 
 export interface User {

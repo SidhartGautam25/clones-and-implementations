@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { CredentialsProvider, MiniAuth } from "mini-auth";
 import { users } from "./users";
 
-const miniAuth = MiniAuth({
+export const { handlers, auth, signIn, signOut } = MiniAuth({
   secret: "super-secret",
   pages: {
     signIn: "/login",
@@ -10,6 +10,10 @@ const miniAuth = MiniAuth({
   session: {
     strategy: "jwt",
     maxAge: 60 * 60 * 24,
+  },
+  getCookieHeader: async () => {
+    const headerStore = await headers();
+    return headerStore.get("cookie");
   },
   providers: [
     CredentialsProvider({
@@ -68,16 +72,3 @@ const miniAuth = MiniAuth({
     },
   },
 });
-
-export const { handlers, signIn, signOut } = miniAuth;
-
-export async function auth(req?: Request) {
-  if (req) {
-    return miniAuth.auth(req);
-  }
-
-  const headerStore = await headers();
-  const cookie = headerStore.get("cookie") ?? "";
-
-  return miniAuth.auth(new Request("http://localhost", { headers: { cookie } }));
-}
