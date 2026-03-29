@@ -1,49 +1,26 @@
-import { AuthToken, MiniAuthConfig, Session } from "./types.js";
-import { verifyToken } from "./jwt.js";
-import { getSessionFromCookie } from "./cookie.js";
+import { MiniAuthConfig } from "./types.js";
 import { createHandlers } from "./handlers.js";
 import { createMiddleware } from "./middleware.js";
-import { signIn, signOut } from "./react/useSession.js";
+import { createClientHelpers } from "./react/client-helpers.js";
+import { resolveSession } from "./session-store.js";
 
 export function MiniAuth(config: MiniAuthConfig) {
-  const { secret, providers = [], callbacks } = config;
+  const { providers = [] } = config;
+  const clientHelpers = createClientHelpers(config.pages);
 
-  async function buildSession(token: AuthToken): Promise<Session> {
-    const defaultSession: Session = { user: token.user };
-
-    if (!callbacks?.session) {
-      return defaultSession;
-    }
-
-    return callbacks.session({
-      session: defaultSession,
-      token,
-    });
-  }
-
-  async function auth(
-    req?: Request | { headers: Headers }
-  ): Promise<Session | null> {
+  async function auth(req?: Request | { headers: Headers }) {
     const cookieHeader = req?.headers.get("cookie") || null;
-
-    const token = getSessionFromCookie(cookieHeader);
-
-    if (!token) return null;
-
-    const decoded = verifyToken(token, secret);
-    if (!decoded) return null;
-
-    return buildSession(decoded);
+    return resolveSession(cookieHeader, config, "server");
   }
 
-  const handlers = createHandlers(secret, providers, callbacks);
-  const middleware = createMiddleware(secret, callbacks);
+  const handlers = createHandlers(config, providers);
+  const middleware = createMiddleware(config);
 
   return {
     auth,
     handlers,
     middleware,
-    signIn,
-    signOut,
+    signIn: clientHelpers.signIn,
+    signOut: clientHelpers.signOut,
   };
 }

@@ -1,7 +1,7 @@
 const COOKIE_NAME = "mini-auth.session";
 
-export function setSessionCookie(token: string) {
-  return `${COOKIE_NAME}=${token}; HttpOnly; Path=/; Max-Age=86400; SameSite=Lax`;
+export function setSessionCookie(token: string, maxAge = 86400) {
+  return `${COOKIE_NAME}=${token}; HttpOnly; Path=/; Max-Age=${maxAge}; SameSite=Lax`;
 }
 
 export function clearSessionCookie() {

@@ -4,6 +4,13 @@ import { users } from "./users";
 
 const miniAuth = MiniAuth({
   secret: "super-secret",
+  pages: {
+    signIn: "/login",
+  },
+  session: {
+    strategy: "jwt",
+    maxAge: 60 * 60 * 24,
+  },
   providers: [
     CredentialsProvider({
       async authorize(credentials) {
@@ -26,6 +33,13 @@ const miniAuth = MiniAuth({
     }),
   ],
   callbacks: {
+    async signIn({ user, credentials, provider }) {
+      return (
+        provider === "credentials" &&
+        Boolean(user.email) &&
+        credentials.email === user.email
+      );
+    },
     async jwt({ token, user }) {
       if (!user) {
         return token;

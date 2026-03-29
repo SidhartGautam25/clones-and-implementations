@@ -1,37 +1,21 @@
 // src/handlers.ts
 
-import { createToken, verifyToken } from "./jwt.js";
-import { AuthCallbacks, AuthToken, Provider, Session } from "./types.js";
+import { clearSessionCookie } from "./cookie.js";
+import { MiniAuthConfig, Provider } from "./types.js";
 import {
-  setSessionCookie,
-  clearSessionCookie,
-  getSessionFromCookie,
-} from "./cookie.js";
+  canSignIn,
+  createSessionForUser,
+  deleteStoredSession,
+  resolveSession,
+} from "./session-store.js";
 
 function getCredentialsProvider(providers: Provider[]) {
   return providers.find((provider) => provider.type === "credentials") ?? null;
 }
 
-async function buildSession(
-  token: AuthToken,
-  callbacks?: AuthCallbacks
-): Promise<Session> {
-  const defaultSession: Session = { user: token.user };
-
-  if (!callbacks?.session) {
-    return defaultSession;
-  }
-
-  return callbacks.session({
-    session: defaultSession,
-    token,
-  });
-}
-
 export function createHandlers(
-  secret: string,
-  providers: Provider[] = [],
-  callbacks?: AuthCallbacks
+  config: MiniAuthConfig,
+  providers: Provider[] = []
 ) {
   return {
     // LOGIN
@@ -53,60 +37,47 @@ export function createHandlers(
         return new Response("Invalid credentials", { status: 401 });
       }
 
-      const defaultToken: AuthToken = {
-        user: {
-          id: user.id,
-          email: user.email,
-          role: user.role,
+      const isAllowed = await canSignIn(
+        {
+          user,
+          credentials,
+          provider: providerId,
         },
-      };
+        config
+      );
 
-      const tokenPayload = callbacks?.jwt
-        ? await callbacks.jwt({
-            token: defaultToken,
-            user,
-          })
-        : defaultToken;
+      if (!isAllowed) {
+        return new Response("Access denied", { status: 403 });
+      }
 
-      const token = createToken(tokenPayload, secret);
+      const sessionCookie = await createSessionForUser(user, config);
 
       const res = new Response("Logged in");
 
-      res.headers.set("Set-Cookie", setSessionCookie(token));
+      res.headers.set("Set-Cookie", sessionCookie);
 
       return res;
     },
 
     // SESSION
     async session(req: Request) {
-      const cookieHeader = req.headers.get("cookie");
-      const token = getSessionFromCookie(cookieHeader);
-
       const jsonHeaders = {
         "Content-Type": "application/json",
       };
 
-      if (!token) {
-        return new Response(JSON.stringify({ session: null }), {
-          headers: jsonHeaders,
-        });
-      }
-
-      const decoded = verifyToken(token, secret);
-
-      if (!decoded) {
-        return new Response(JSON.stringify({ session: null }), {
-          headers: jsonHeaders,
-        });
-      }
-
-      const session = await buildSession(decoded, callbacks);
+      const session = await resolveSession(
+        req.headers.get("cookie"),
+        config,
+        "server"
+      );
 
       return new Response(JSON.stringify({ session }), { headers: jsonHeaders });
     },
 
     // LOGOUT
-    async logout() {
+    async logout(req?: Request) {
+      await deleteStoredSession(req?.headers.get("cookie") ?? null, config);
+
       const res = new Response("Logged out");
 
       res.headers.set("Set-Cookie", clearSessionCookie());

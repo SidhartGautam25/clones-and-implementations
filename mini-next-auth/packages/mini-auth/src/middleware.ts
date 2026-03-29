@@ -1,57 +1,34 @@
 import { NextResponse } from "next/server";
-import { getSessionFromCookie } from "./cookie.js";
-import { verifyTokenEdge } from "./jwt.js";
-import { AuthCallbacks, AuthToken, Session } from "./types.js";
+import { MiniAuthConfig } from "./types.js";
+import { getAuthPages, resolveSession } from "./session-store.js";
 
-async function buildSession(
-  token: AuthToken,
-  callbacks?: AuthCallbacks
-): Promise<Session> {
-  const defaultSession: Session = { user: token.user };
-
-  if (!callbacks?.session) {
-    return defaultSession;
-  }
-
-  return callbacks.session({
-    session: defaultSession,
-    token,
-  });
-}
-
-export function createMiddleware(secret: string, callbacks?: AuthCallbacks) {
+export function createMiddleware(config: MiniAuthConfig) {
   return async function middleware(req: Request) {
     const url = new URL(req.url);
+    const pages = getAuthPages(config);
 
     // Only protect dashboard
     if (!url.pathname.startsWith("/dashboard")) {
       return NextResponse.next();
     }
 
-    const cookieHeader = req.headers.get("cookie");
-    const token = getSessionFromCookie(cookieHeader);
+    const auth = await resolveSession(req.headers.get("cookie"), config, "edge");
 
-    if (!token) {
-      return NextResponse.redirect(new URL("/login", req.url));
-    }
-
-    const session = await verifyTokenEdge(token, secret);
-
-    if (!session) {
-      return NextResponse.redirect(new URL("/login", req.url));
-    }
-
-    const auth = await buildSession(session, callbacks);
-
-    if (callbacks?.authorized) {
-      const isAuthorized = await callbacks.authorized({
+    if (config.callbacks?.authorized) {
+      const isAuthorized = await config.callbacks.authorized({
         auth,
         request: req,
       });
 
       if (!isAuthorized) {
-        return NextResponse.redirect(new URL("/login", req.url));
+        return NextResponse.redirect(new URL(pages.signIn, req.url));
       }
+
+      return NextResponse.next();
+    }
+
+    if (!auth?.user) {
+      return NextResponse.redirect(new URL(pages.signIn, req.url));
     }
 
     return NextResponse.next();
