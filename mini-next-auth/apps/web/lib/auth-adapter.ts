@@ -19,6 +19,26 @@ function getAccountKey(provider: string, providerAccountId: string) {
 }
 
 export const memoryAuthAdapter: AuthAdapter = {
+  async createUser(user) {
+    usersById.set(user.id, user);
+    return user;
+  },
+
+  async getUserByAccount({ provider, providerAccountId }) {
+    const account = accounts.get(getAccountKey(provider, providerAccountId));
+
+    if (!account) {
+      return null;
+    }
+
+    return usersById.get(account.userId) ?? null;
+  },
+
+  async updateUser(user) {
+    usersById.set(user.id, user);
+    return user;
+  },
+
   async createSession({ sessionToken, user, expires }) {
     usersById.set(user.id, user);
 

@@ -243,6 +243,8 @@ function buildAccount(
     expiresAt:
       typeof tokens.expiresAt === "number" ? tokens.expiresAt : undefined,
     scope: typeof tokens.scope === "string" ? tokens.scope : undefined,
+    redirectUri:
+      typeof tokens.redirectUri === "string" ? tokens.redirectUri : undefined,
   };
 }
 

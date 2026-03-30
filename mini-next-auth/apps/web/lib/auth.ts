@@ -39,10 +39,11 @@ export const { handlers, auth, signIn, signOut } = MiniAuth({
       },
     }),
     KeycloakProvider({
-      issuer: "/api/mock-oidc",
+      issuer: "/api/mock-oidc/realms/demo",
       clientId: "mini-auth-demo-client",
       id: "keycloak",
       name: "Keycloak Demo",
+      scope: "openid profile email offline_access",
       checks: ["state", "pkce", "nonce"],
       requireIdToken: true,
       mapProfileToUser(profile) {

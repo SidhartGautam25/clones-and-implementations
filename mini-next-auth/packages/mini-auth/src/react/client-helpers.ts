@@ -70,7 +70,15 @@ export async function signIn(provider: string, options: SignInOptions) {
 }
 
 export async function signOut(options?: SignOutOptions) {
-  await fetch(DEFAULT_SIGNOUT_PATH, { method: "POST", credentials: "include" });
-  if (typeof window === "undefined") return;
-  window.location.assign(options?.redirectTo ?? "/login");
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  const signoutUrl = new URL(DEFAULT_SIGNOUT_PATH, window.location.origin);
+
+  if (options?.redirectTo) {
+    signoutUrl.searchParams.set("redirectTo", options.redirectTo);
+  }
+
+  window.location.assign(signoutUrl.toString());
 }

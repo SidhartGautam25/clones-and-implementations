@@ -7,7 +7,9 @@ import {
   canSignIn,
   createSessionForUser,
   deleteStoredSession,
+  getOAuthProvider,
   getAuthPages,
+  resolveUserFromAccount,
   resolveSessionState,
 } from "./session-store.js";
 import {
@@ -119,10 +121,37 @@ export function createHandlers(
     return res;
   }
 
-  async function handleSignOut(req?: Request) {
-    await deleteStoredSession(req?.headers.get("cookie") ?? null, config);
+  async function handleSignOut(req?: Request, redirectTo?: string | null) {
+    const cookieHeader = req?.headers.get("cookie") ?? null;
+    const sessionState = req
+      ? await resolveSessionState(cookieHeader, config, "server")
+      : { session: null, token: null, refreshed: false };
 
-    const res = new Response("Logged out");
+    await deleteStoredSession(cookieHeader, config);
+
+    let logoutLocation = redirectTo ?? pages.signOut;
+    const account = sessionState.token?.account;
+
+    if (account) {
+      const provider = getOAuthProvider(config, account.provider);
+
+      if (provider?.createLogoutUrl) {
+        const resolvedUrl = await provider.createLogoutUrl({
+          postLogoutRedirectUri: redirectTo ?? pages.signOut,
+          idTokenHint:
+            typeof account.idToken === "string" ? account.idToken : undefined,
+          redirectUri: req?.url,
+        });
+
+        logoutLocation =
+          typeof resolvedUrl === "string" ? resolvedUrl : resolvedUrl.toString();
+      }
+    }
+
+    const res =
+      req && logoutLocation
+        ? createRedirectResponse(new URL(logoutLocation, req.url))
+        : new Response("Logged out");
     res.headers.set("Set-Cookie", clearSessionCookie());
 
     return res;
@@ -184,8 +213,13 @@ export function createHandlers(
           return res;
         }
 
-        const sessionCookie = await createSessionForUser(
+        const user = await resolveUserFromAccount(
           result.user,
+          result.account,
+          config
+        );
+        const sessionCookie = await createSessionForUser(
+          user,
           config,
           result.account
         );
@@ -200,7 +234,8 @@ export function createHandlers(
       }
 
       if (action === "signout") {
-        return Response.redirect(new URL(pages.signOut, req.url));
+        const url = new URL(req.url);
+        return handleSignOut(req, url.searchParams.get("redirectTo"));
       }
 
       return new Response("Not found", { status: 404 });

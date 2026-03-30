@@ -90,6 +90,41 @@ export async function canSignIn(
   return config.callbacks.signIn(params);
 }
 
+export async function resolveUserFromAccount(
+  user: User,
+  account: AuthAccount | undefined,
+  config: MiniAuthConfig
+) {
+  if (!account || !config.adapter) {
+    return user;
+  }
+
+  const linkedUser = await config.adapter.getUserByAccount?.({
+    provider: account.provider,
+    providerAccountId: account.providerAccountId,
+  });
+
+  if (linkedUser) {
+    const mergedUser: User = {
+      ...linkedUser,
+      email: user.email,
+      role: user.role ?? linkedUser.role,
+    };
+
+    if (config.adapter.updateUser) {
+      return config.adapter.updateUser(mergedUser);
+    }
+
+    return mergedUser;
+  }
+
+  if (config.adapter.createUser) {
+    return config.adapter.createUser(user);
+  }
+
+  return user;
+}
+
 export async function createSessionForUser(
   user: User,
   config: MiniAuthConfig,
@@ -154,7 +189,7 @@ export async function resolveSession(
   return state.session;
 }
 
-function getOAuthProvider(
+export function getOAuthProvider(
   config: MiniAuthConfig,
   providerId: string
 ): OAuthProviderInstance | null {
@@ -183,14 +218,21 @@ async function maybeRefreshAccount(
     return { token, refreshed: false };
   }
 
-  const refreshedTokens = await provider.refreshTokens({
-    accessToken: account.accessToken,
-    refreshToken: account.refreshToken,
-    idToken: account.idToken,
-    tokenType: account.tokenType,
-    expiresAt: account.expiresAt,
-    scope: account.scope,
-  });
+  let refreshedTokens;
+
+  try {
+    refreshedTokens = await provider.refreshTokens({
+      accessToken: account.accessToken,
+      refreshToken: account.refreshToken,
+      idToken: account.idToken,
+      tokenType: account.tokenType,
+      expiresAt: account.expiresAt,
+      scope: account.scope,
+      redirectUri: account.redirectUri,
+    });
+  } catch {
+    return { token, refreshed: false };
+  }
 
   const refreshedAccount: AuthAccount = {
     ...account,
@@ -200,6 +242,10 @@ async function maybeRefreshAccount(
     tokenType: refreshedTokens.tokenType ?? account.tokenType,
     expiresAt: refreshedTokens.expiresAt ?? account.expiresAt,
     scope: refreshedTokens.scope ?? account.scope,
+    redirectUri:
+      typeof refreshedTokens.redirectUri === "string"
+        ? refreshedTokens.redirectUri
+        : account.redirectUri,
   };
 
   if (config.adapter?.updateAccountTokens) {

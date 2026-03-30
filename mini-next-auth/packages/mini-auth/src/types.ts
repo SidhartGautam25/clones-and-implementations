@@ -49,6 +49,12 @@ export interface AdapterSessionAndUser {
 }
 
 export interface AuthAdapter {
+  createUser?(user: User): Awaitable<User>;
+  getUserByAccount?(params: {
+    provider: string;
+    providerAccountId: string;
+  }): Awaitable<User | null>;
+  updateUser?(user: User): Awaitable<User>;
   createSession(params: {
     sessionToken: string;
     user: User;
@@ -110,6 +116,7 @@ export interface AuthAccount {
   tokenType?: string;
   expiresAt?: number;
   scope?: string;
+  redirectUri?: string;
   [key: string]: unknown;
 }
 
@@ -132,6 +139,13 @@ export interface OAuthTokenValidationParams {
   nonce?: string;
 }
 
+export interface OAuthLogoutUrlParams {
+  postLogoutRedirectUri?: string;
+  idTokenHint?: string;
+  state?: string;
+  redirectUri?: string;
+}
+
 export interface OAuthProfileToUserParams {
   profile: OAuthUserProfile;
   tokens: OAuthTokens;
@@ -152,6 +166,7 @@ export interface OAuthProviderInstance {
   mapProfileToUser?(params: OAuthProfileToUserParams): Awaitable<User>;
   validateTokens?(params: OAuthTokenValidationParams): Awaitable<void>;
   refreshTokens?(tokens: OAuthTokens): Awaitable<OAuthTokens>;
+  createLogoutUrl?(params: OAuthLogoutUrlParams): Awaitable<string | URL>;
 }
 
 export type Provider = CredentialsProviderInstance | OAuthProviderInstance;

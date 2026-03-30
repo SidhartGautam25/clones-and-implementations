@@ -1,5 +1,6 @@
 import {
   OAuthCheck,
+  OAuthLogoutUrlParams,
   OAuthProviderInstance,
   OAuthTokenRequestParams,
   OAuthTokenValidationParams,
@@ -16,6 +17,7 @@ export interface OIDCProviderConfig {
   clientSecret?: string;
   issuer?: string;
   jwksUri?: string;
+  endSessionEndpoint?: string;
   authorizationEndpoint?: string;
   tokenEndpoint?: string;
   userInfoEndpoint?: string;
@@ -44,13 +46,34 @@ function resolveEndpoint(endpoint: string, redirectUri: string) {
   return new URL(endpoint, redirectUri).toString();
 }
 
-const discoveryCache = new Map<string, Promise<{
+type OIDCDiscoveryResult = {
   issuer: string;
   authorizationEndpoint: string;
   tokenEndpoint: string;
   userInfoEndpoint: string;
   jwksUri?: string;
-}>>();
+  endSessionEndpoint?: string;
+};
+
+const discoveryCache = new Map<string, Promise<OIDCDiscoveryResult>>();
+
+function readRequiredString(
+  json: Record<string, unknown>,
+  key: string,
+  fallback?: string
+) {
+  const value = json[key];
+
+  if (typeof value === "string" && value.length > 0) {
+    return value;
+  }
+
+  if (fallback) {
+    return fallback;
+  }
+
+  throw new Error(`OIDC discovery document is missing "${key}".`);
+}
 
 async function discoverConfiguration(config: OIDCProviderConfig, redirectUri: string) {
   if (!config.issuer) {
@@ -68,6 +91,9 @@ async function discoverConfiguration(config: OIDCProviderConfig, redirectUri: st
       userInfoEndpoint: resolveEndpoint(config.userInfoEndpoint, redirectUri),
       jwksUri: config.jwksUri
         ? resolveEndpoint(config.jwksUri, redirectUri)
+        : undefined,
+      endSessionEndpoint: config.endSessionEndpoint
+        ? resolveEndpoint(config.endSessionEndpoint, redirectUri)
         : undefined,
     };
   }
@@ -88,23 +114,24 @@ async function discoverConfiguration(config: OIDCProviderConfig, redirectUri: st
       const json = (await res.json()) as Record<string, unknown>;
 
       return {
-        issuer:
-          typeof json.issuer === "string" ? json.issuer : issuer,
-        authorizationEndpoint:
-          typeof json.authorization_endpoint === "string"
-            ? json.authorization_endpoint
-            : `${issuer}/protocol/openid-connect/auth`,
-        tokenEndpoint:
-          typeof json.token_endpoint === "string"
-            ? json.token_endpoint
-            : `${issuer}/protocol/openid-connect/token`,
-        userInfoEndpoint:
-          typeof json.userinfo_endpoint === "string"
-            ? json.userinfo_endpoint
-            : `${issuer}/protocol/openid-connect/userinfo`,
+        issuer: readRequiredString(json, "issuer", issuer),
+        authorizationEndpoint: readRequiredString(
+          json,
+          "authorization_endpoint"
+        ),
+        tokenEndpoint: readRequiredString(json, "token_endpoint"),
+        userInfoEndpoint: readRequiredString(json, "userinfo_endpoint"),
         jwksUri:
           typeof json.jwks_uri === "string" ? json.jwks_uri : undefined,
+        endSessionEndpoint:
+          typeof json.end_session_endpoint === "string"
+            ? json.end_session_endpoint
+            : undefined,
       };
+    })
+    .catch((error) => {
+      discoveryCache.delete(issuer);
+      throw error;
     });
 
   discoveryCache.set(issuer, promise);
@@ -124,7 +151,10 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
       url.searchParams.set("client_id", config.clientId);
       url.searchParams.set("redirect_uri", params.redirectUri);
       url.searchParams.set("response_type", "code");
-      url.searchParams.set("scope", config.scope ?? "openid profile email");
+      url.searchParams.set(
+        "scope",
+        config.scope ?? "openid profile email offline_access"
+      );
 
       if (params.state) {
         url.searchParams.set("state", params.state);
@@ -303,6 +333,38 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
         redirectUri: baseRedirectUri,
         raw: json,
       };
+    },
+    async createLogoutUrl(params: OAuthLogoutUrlParams) {
+      const baseRedirectUri =
+        params.redirectUri ??
+        params.postLogoutRedirectUri ??
+        "http://localhost";
+      const discovered = await discoverConfiguration(config, baseRedirectUri);
+
+      if (!discovered.endSessionEndpoint) {
+        throw new Error("OIDC provider does not expose an end_session_endpoint");
+      }
+
+      const url = new URL(discovered.endSessionEndpoint);
+
+      if (params.idTokenHint) {
+        url.searchParams.set("id_token_hint", params.idTokenHint);
+      }
+
+      if (params.postLogoutRedirectUri) {
+        url.searchParams.set(
+          "post_logout_redirect_uri",
+          resolveEndpoint(params.postLogoutRedirectUri, baseRedirectUri)
+        );
+      }
+
+      if (params.state) {
+        url.searchParams.set("state", params.state);
+      }
+
+      url.searchParams.set("client_id", config.clientId);
+
+      return url;
     },
     async mapProfileToUser(params) {
       if (config.mapProfileToUser) {
