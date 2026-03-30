@@ -16,9 +16,9 @@ export interface OIDCProviderConfig {
   clientSecret?: string;
   issuer?: string;
   jwksUri?: string;
-  authorizationEndpoint: string;
-  tokenEndpoint: string;
-  userInfoEndpoint: string;
+  authorizationEndpoint?: string;
+  tokenEndpoint?: string;
+  userInfoEndpoint?: string;
   scope?: string;
   checks?: OAuthCheck[];
   extraParams?: Record<string, string>;
@@ -44,6 +44,73 @@ function resolveEndpoint(endpoint: string, redirectUri: string) {
   return new URL(endpoint, redirectUri).toString();
 }
 
+const discoveryCache = new Map<string, Promise<{
+  issuer: string;
+  authorizationEndpoint: string;
+  tokenEndpoint: string;
+  userInfoEndpoint: string;
+  jwksUri?: string;
+}>>();
+
+async function discoverConfiguration(config: OIDCProviderConfig, redirectUri: string) {
+  if (!config.issuer) {
+    if (!config.authorizationEndpoint || !config.tokenEndpoint || !config.userInfoEndpoint) {
+      throw new Error("OIDC provider requires either issuer discovery or explicit endpoints.");
+    }
+
+    return {
+      issuer: "",
+      authorizationEndpoint: resolveEndpoint(
+        config.authorizationEndpoint,
+        redirectUri
+      ),
+      tokenEndpoint: resolveEndpoint(config.tokenEndpoint, redirectUri),
+      userInfoEndpoint: resolveEndpoint(config.userInfoEndpoint, redirectUri),
+      jwksUri: config.jwksUri
+        ? resolveEndpoint(config.jwksUri, redirectUri)
+        : undefined,
+    };
+  }
+
+  const issuer = resolveEndpoint(config.issuer, redirectUri).replace(/\/$/, "");
+  const cached = discoveryCache.get(issuer);
+
+  if (cached) {
+    return cached;
+  }
+
+  const promise = fetch(`${issuer}/.well-known/openid-configuration`)
+    .then(async (res) => {
+      if (!res.ok) {
+        throw new Error(`OIDC discovery failed with status ${res.status}`);
+      }
+
+      const json = (await res.json()) as Record<string, unknown>;
+
+      return {
+        issuer:
+          typeof json.issuer === "string" ? json.issuer : issuer,
+        authorizationEndpoint:
+          typeof json.authorization_endpoint === "string"
+            ? json.authorization_endpoint
+            : `${issuer}/protocol/openid-connect/auth`,
+        tokenEndpoint:
+          typeof json.token_endpoint === "string"
+            ? json.token_endpoint
+            : `${issuer}/protocol/openid-connect/token`,
+        userInfoEndpoint:
+          typeof json.userinfo_endpoint === "string"
+            ? json.userinfo_endpoint
+            : `${issuer}/protocol/openid-connect/userinfo`,
+        jwksUri:
+          typeof json.jwks_uri === "string" ? json.jwks_uri : undefined,
+      };
+    });
+
+  discoveryCache.set(issuer, promise);
+  return promise;
+}
+
 export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance {
   return {
     id: config.id,
@@ -51,9 +118,8 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
     name: config.name ?? config.id,
     checks: config.checks ?? ["state", "pkce"],
     async createAuthorizationUrl(params) {
-      const url = new URL(
-        resolveEndpoint(config.authorizationEndpoint, params.redirectUri)
-      );
+      const discovered = await discoverConfiguration(config, params.redirectUri);
+      const url = new URL(discovered.authorizationEndpoint);
 
       url.searchParams.set("client_id", config.clientId);
       url.searchParams.set("redirect_uri", params.redirectUri);
@@ -101,7 +167,7 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
       }
 
       const tokenEndpoint = resolveEndpoint(
-        config.tokenEndpoint,
+        (await discoverConfiguration(config, params.redirectUri)).tokenEndpoint,
         params.redirectUri
       );
 
@@ -141,8 +207,9 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
         typeof tokens.redirectUri === "string"
           ? tokens.redirectUri
           : "http://localhost";
+      const discovered = await discoverConfiguration(config, baseRedirectUri);
       const userInfoEndpoint = resolveEndpoint(
-        config.userInfoEndpoint,
+        discovered.userInfoEndpoint,
         baseRedirectUri
       );
       const res = await fetch(userInfoEndpoint, {
@@ -174,14 +241,68 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
       await validateIdToken({
         idToken: params.tokens.idToken,
         clientId: config.clientId,
-        issuer: config.issuer
-          ? resolveEndpoint(config.issuer, baseRedirectUri)
-          : undefined,
+        issuer: (await discoverConfiguration(config, baseRedirectUri)).issuer,
         nonce: params.nonce,
-        jwksUri: config.jwksUri
-          ? resolveEndpoint(config.jwksUri, baseRedirectUri)
-          : undefined,
+        jwksUri: (await discoverConfiguration(config, baseRedirectUri)).jwksUri,
       });
+    },
+    async refreshTokens(tokens: OAuthTokens) {
+      if (!tokens.refreshToken) {
+        throw new Error("Missing refresh token");
+      }
+
+      const baseRedirectUri =
+        typeof tokens.redirectUri === "string"
+          ? tokens.redirectUri
+          : "http://localhost";
+      const discovered = await discoverConfiguration(config, baseRedirectUri);
+      const body = new URLSearchParams();
+      body.set("grant_type", "refresh_token");
+      body.set("client_id", config.clientId);
+      body.set("refresh_token", tokens.refreshToken);
+
+      if (config.clientSecret) {
+        body.set("client_secret", config.clientSecret);
+      }
+
+      const res = await fetch(discovered.tokenEndpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body,
+      });
+
+      if (!res.ok) {
+        throw new Error(`Token refresh failed with status ${res.status}`);
+      }
+
+      const json = (await res.json()) as Record<string, unknown>;
+
+      return {
+        accessToken:
+          typeof json.access_token === "string"
+            ? json.access_token
+            : tokens.accessToken,
+        refreshToken:
+          typeof json.refresh_token === "string"
+            ? json.refresh_token
+            : tokens.refreshToken,
+        idToken:
+          typeof json.id_token === "string" ? json.id_token : tokens.idToken,
+        tokenType:
+          typeof json.token_type === "string"
+            ? json.token_type
+            : tokens.tokenType,
+        expiresAt:
+          typeof json.expires_in === "number"
+            ? Date.now() + json.expires_in * 1000
+            : tokens.expiresAt,
+        scope:
+          typeof json.scope === "string" ? json.scope : tokens.scope,
+        redirectUri: baseRedirectUri,
+        raw: json,
+      };
     },
     async mapProfileToUser(params) {
       if (config.mapProfileToUser) {
@@ -216,10 +337,6 @@ export function KeycloakProvider(
     clientId: config.clientId,
     clientSecret: config.clientSecret,
     issuer,
-    jwksUri: `${issuer}/protocol/openid-connect/certs`,
-    authorizationEndpoint: `${issuer}/protocol/openid-connect/auth`,
-    tokenEndpoint: `${issuer}/protocol/openid-connect/token`,
-    userInfoEndpoint: `${issuer}/protocol/openid-connect/userinfo`,
     scope: config.scope,
     checks: config.checks,
     extraParams: config.extraParams,

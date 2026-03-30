@@ -21,6 +21,7 @@ export interface Session {
 
 export interface AuthToken {
   user: User;
+  account?: AuthAccount;
   [key: string]: unknown;
 }
 
@@ -57,6 +58,11 @@ export interface AuthAdapter {
     sessionToken: string
   ): Awaitable<AdapterSessionAndUser | null>;
   deleteSession(sessionToken: string): Awaitable<void>;
+  linkAccount?(account: AuthAccount & { userId: string }): Awaitable<void>;
+  updateAccountTokens?(
+    account: Pick<AuthAccount, "provider" | "providerAccountId"> &
+      Partial<AuthAccount>
+  ): Awaitable<void>;
 }
 
 export type Awaitable<T> = T | Promise<T>;
@@ -86,6 +92,18 @@ export interface OAuthAuthorizationUrlParams {
 }
 
 export interface OAuthTokens {
+  accessToken: string;
+  refreshToken?: string;
+  idToken?: string;
+  tokenType?: string;
+  expiresAt?: number;
+  scope?: string;
+  [key: string]: unknown;
+}
+
+export interface AuthAccount {
+  provider: string;
+  providerAccountId: string;
   accessToken: string;
   refreshToken?: string;
   idToken?: string;
@@ -133,6 +151,7 @@ export interface OAuthProviderInstance {
   fetchUserProfile(tokens: OAuthTokens): Awaitable<OAuthUserProfile>;
   mapProfileToUser?(params: OAuthProfileToUserParams): Awaitable<User>;
   validateTokens?(params: OAuthTokenValidationParams): Awaitable<void>;
+  refreshTokens?(tokens: OAuthTokens): Awaitable<OAuthTokens>;
 }
 
 export type Provider = CredentialsProviderInstance | OAuthProviderInstance;
@@ -140,6 +159,7 @@ export type Provider = CredentialsProviderInstance | OAuthProviderInstance;
 export interface JWTCallbackParams {
   token: AuthToken;
   user?: User;
+  account?: AuthAccount;
 }
 
 export interface SessionCallbackParams {

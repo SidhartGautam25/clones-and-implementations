@@ -7,9 +7,16 @@ type AuthorizationRecord = {
 };
 
 type TokenRecord = MiniKeycloakUser;
+type RefreshTokenRecord = {
+  user: MiniKeycloakUser;
+  clientId: string;
+  nonce?: string;
+  scope: string;
+};
 
 const authorizationCodes = new Map<string, AuthorizationRecord>();
 const accessTokens = new Map<string, TokenRecord>();
+const refreshTokens = new Map<string, RefreshTokenRecord>();
 const KEY_ID = "mini-keycloak-rs256";
 const signingKeyPairPromise = crypto.subtle.generateKey(
   {
@@ -72,6 +79,48 @@ async function signJwt(payload: Record<string, unknown>) {
   return `${signingInput}.${base64UrlEncode(new Uint8Array(signature))}`;
 }
 
+async function issueTokenSet(params: {
+  clientId: string;
+  scope: string;
+  issuer: string;
+  user: MiniKeycloakUser;
+  nonce?: string;
+  existingRefreshToken?: string;
+}) {
+  const accessToken = randomValue("access");
+  accessTokens.set(accessToken, params.user);
+
+  const refreshToken = params.existingRefreshToken ?? randomValue("refresh");
+  refreshTokens.set(refreshToken, {
+    user: params.user,
+    clientId: params.clientId,
+    nonce: params.nonce,
+    scope: params.scope,
+  });
+
+  const now = Math.floor(Date.now() / 1000);
+  const idToken = await signJwt({
+    iss: params.issuer,
+    aud: params.clientId,
+    exp: now + 300,
+    iat: now,
+    nonce: params.nonce,
+    sub: params.user.sub,
+    email: params.user.email,
+    name: params.user.name,
+    preferred_username: params.user.preferredUsername,
+  });
+
+  return {
+    access_token: accessToken,
+    refresh_token: refreshToken,
+    id_token: idToken,
+    token_type: "Bearer",
+    expires_in: 300,
+    scope: params.scope,
+  };
+}
+
 async function exportJwks() {
   const keyPair = await signingKeyPairPromise;
   const publicJwk = (await crypto.subtle.exportKey(
@@ -132,9 +181,41 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
     async token(req: Request) {
       const body = await req.text();
       const params = new URLSearchParams(body);
+      const grantType = params.get("grant_type");
+      const issuer = buildIssuer(new URL(req.url).origin, config);
+      const scope = params.get("scope") ?? "openid profile email";
+      const requestedClientId = params.get("client_id") ?? clientId;
+
+      if (grantType === "refresh_token") {
+        const refreshToken = params.get("refresh_token");
+
+        if (!refreshToken) {
+          return Response.json({ error: "invalid_request" }, { status: 400 });
+        }
+
+        const record = refreshTokens.get(refreshToken);
+        if (!record) {
+          return Response.json({ error: "invalid_grant" }, { status: 400 });
+        }
+
+        if (record.clientId !== requestedClientId) {
+          return Response.json({ error: "invalid_client" }, { status: 400 });
+        }
+
+        return Response.json(
+          await issueTokenSet({
+            clientId: record.clientId,
+            scope: record.scope,
+            issuer,
+            user: record.user,
+            existingRefreshToken: refreshToken,
+          })
+        );
+      }
+
       const code = params.get("code");
 
-      if (!code) {
+      if (grantType !== "authorization_code" || !code) {
         return Response.json({ error: "invalid_request" }, { status: 400 });
       }
 
@@ -158,30 +239,15 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
 
       authorizationCodes.delete(code);
 
-      const accessToken = randomValue("access");
-      accessTokens.set(accessToken, user);
-
-      const now = Math.floor(Date.now() / 1000);
-      const issuer = buildIssuer(new URL(req.url).origin, config);
-      const idToken = await signJwt({
-        iss: issuer,
-        aud: params.get("client_id") ?? clientId,
-        exp: now + 3600,
-        iat: now,
-        nonce: record.nonce,
-        sub: user.sub,
-        email: user.email,
-        name: user.name,
-        preferred_username: user.preferredUsername,
-      });
-
-      return Response.json({
-        access_token: accessToken,
-        id_token: idToken,
-        token_type: "Bearer",
-        expires_in: 3600,
-        scope: "openid profile email",
-      });
+      return Response.json(
+        await issueTokenSet({
+          clientId: requestedClientId,
+          scope,
+          issuer,
+          user,
+          nonce: record.nonce,
+        })
+      );
     },
 
     async userInfo(req: Request) {

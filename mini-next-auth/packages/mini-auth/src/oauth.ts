@@ -1,5 +1,6 @@
 import { clearCookie, getCookie } from "./cookie.js";
 import {
+  AuthAccount,
   OAuthCheck,
   OAuthProviderInstance,
   OAuthTokens,
@@ -200,12 +201,14 @@ export async function finishOAuthCallback(params: {
 
   const profile = await params.provider.fetchUserProfile(tokens);
   const user = await mapOAuthProfileToUser(params.provider, profile, tokens);
+  const account = buildAccount(params.provider.id, profile, tokens);
   const callbackUrl =
     getCookie(cookieHeader, `mini-auth.callback-url.${params.provider.id}`) ?? "/";
 
   return {
     ok: true as const,
     user,
+    account,
     callbackUrl,
     clearCookies: [
       clearCookie(`mini-auth.state.${params.provider.id}`),
@@ -213,6 +216,33 @@ export async function finishOAuthCallback(params: {
       clearCookie(`mini-auth.nonce.${params.provider.id}`),
       clearCookie(`mini-auth.callback-url.${params.provider.id}`),
     ],
+  };
+}
+
+function buildAccount(
+  providerId: string,
+  profile: Record<string, unknown>,
+  tokens: OAuthTokens
+): AuthAccount {
+  return {
+    provider: providerId,
+    providerAccountId:
+      typeof profile.sub === "string"
+        ? profile.sub
+        : typeof profile.id === "string"
+          ? profile.id
+          : typeof profile.preferred_username === "string"
+            ? profile.preferred_username
+            : providerId,
+    accessToken: tokens.accessToken,
+    refreshToken:
+      typeof tokens.refreshToken === "string" ? tokens.refreshToken : undefined,
+    idToken: typeof tokens.idToken === "string" ? tokens.idToken : undefined,
+    tokenType:
+      typeof tokens.tokenType === "string" ? tokens.tokenType : undefined,
+    expiresAt:
+      typeof tokens.expiresAt === "number" ? tokens.expiresAt : undefined,
+    scope: typeof tokens.scope === "string" ? tokens.scope : undefined,
   };
 }
 

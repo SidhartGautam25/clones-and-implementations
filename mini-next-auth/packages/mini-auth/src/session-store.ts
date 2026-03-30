@@ -1,8 +1,10 @@
 import { getSessionFromCookie, setSessionCookie } from "./cookie.js";
 import { createToken, verifyToken, verifyTokenEdge } from "./jwt.js";
 import {
+  AuthAccount,
   AuthToken,
   MiniAuthConfig,
+  OAuthProviderInstance,
   Session,
   SignInCallbackParams,
   User,
@@ -38,7 +40,8 @@ function createSessionToken() {
 
 export async function buildToken(
   user: User,
-  config: MiniAuthConfig
+  config: MiniAuthConfig,
+  account?: AuthAccount
 ): Promise<AuthToken> {
   const defaultToken: AuthToken = {
     user: {
@@ -46,6 +49,7 @@ export async function buildToken(
       email: user.email,
       role: user.role,
     },
+    account,
   };
 
   if (!config.callbacks?.jwt) {
@@ -55,6 +59,7 @@ export async function buildToken(
   return config.callbacks.jwt({
     token: defaultToken,
     user,
+    account,
   });
 }
 
@@ -87,10 +92,18 @@ export async function canSignIn(
 
 export async function createSessionForUser(
   user: User,
-  config: MiniAuthConfig
+  config: MiniAuthConfig,
+  account?: AuthAccount
 ) {
   const strategy = getSessionStrategy(config);
   const maxAge = getSessionMaxAge(config);
+
+  if (account && config.adapter?.linkAccount) {
+    await config.adapter.linkAccount({
+      ...account,
+      userId: user.id,
+    });
+  }
 
   if (strategy === "database") {
     if (!config.adapter) {
@@ -109,7 +122,7 @@ export async function createSessionForUser(
     return setSessionCookie(sessionToken, maxAge);
   }
 
-  const tokenPayload = await buildToken(user, config);
+  const tokenPayload = await buildToken(user, config, account);
   const token = createToken(tokenPayload, config.secret);
 
   return setSessionCookie(token, maxAge);
@@ -137,36 +150,109 @@ export async function resolveSession(
   config: MiniAuthConfig,
   mode: "server" | "edge" = "server"
 ): Promise<Session | null> {
+  const state = await resolveSessionState(cookieHeader, config, mode);
+  return state.session;
+}
+
+function getOAuthProvider(
+  config: MiniAuthConfig,
+  providerId: string
+): OAuthProviderInstance | null {
+  const provider = config.providers?.find((entry) => entry.id === providerId) ?? null;
+  return provider && provider.type === "oauth" ? provider : null;
+}
+
+async function maybeRefreshAccount(
+  token: AuthToken,
+  config: MiniAuthConfig
+): Promise<{ token: AuthToken; refreshed: boolean }> {
+  const account = token.account;
+
+  if (
+    !account ||
+    !account.refreshToken ||
+    !account.expiresAt ||
+    account.expiresAt > Date.now()
+  ) {
+    return { token, refreshed: false };
+  }
+
+  const provider = getOAuthProvider(config, account.provider);
+
+  if (!provider?.refreshTokens) {
+    return { token, refreshed: false };
+  }
+
+  const refreshedTokens = await provider.refreshTokens({
+    accessToken: account.accessToken,
+    refreshToken: account.refreshToken,
+    idToken: account.idToken,
+    tokenType: account.tokenType,
+    expiresAt: account.expiresAt,
+    scope: account.scope,
+  });
+
+  const refreshedAccount: AuthAccount = {
+    ...account,
+    accessToken: refreshedTokens.accessToken,
+    refreshToken: refreshedTokens.refreshToken ?? account.refreshToken,
+    idToken: refreshedTokens.idToken ?? account.idToken,
+    tokenType: refreshedTokens.tokenType ?? account.tokenType,
+    expiresAt: refreshedTokens.expiresAt ?? account.expiresAt,
+    scope: refreshedTokens.scope ?? account.scope,
+  };
+
+  if (config.adapter?.updateAccountTokens) {
+    await config.adapter.updateAccountTokens(refreshedAccount);
+  }
+
+  return {
+    token: {
+      ...token,
+      account: refreshedAccount,
+    },
+    refreshed: true,
+  };
+}
+
+export async function resolveSessionState(
+  cookieHeader: string | null,
+  config: MiniAuthConfig,
+  mode: "server" | "edge" = "server"
+): Promise<{ session: Session | null; token: AuthToken | null; refreshed: boolean }> {
   const value = getSessionFromCookie(cookieHeader);
 
   if (!value) {
-    return null;
+    return { session: null, token: null, refreshed: false };
   }
 
   if (getSessionStrategy(config) === "database") {
     if (!config.adapter) {
-      return null;
+      return { session: null, token: null, refreshed: false };
     }
 
     const result = await config.adapter.getSessionAndUser(value);
 
     if (!result) {
-      return null;
+      return { session: null, token: null, refreshed: false };
     }
 
     if (result.session.expires.getTime() <= Date.now()) {
       await config.adapter.deleteSession(value);
-      return null;
+      return { session: null, token: null, refreshed: false };
     }
 
-    return buildSession(
-      {
-        user: result.user,
-        sessionToken: result.session.sessionToken,
-        expires: result.session.expires.toISOString(),
-      },
-      config
-    );
+    const token = {
+      user: result.user,
+      sessionToken: result.session.sessionToken,
+      expires: result.session.expires.toISOString(),
+    };
+
+    return {
+      session: await buildSession(token, config),
+      token,
+      refreshed: false,
+    };
   }
 
   const token =
@@ -175,8 +261,14 @@ export async function resolveSession(
       : verifyToken(value, config.secret);
 
   if (!token) {
-    return null;
+    return { session: null, token: null, refreshed: false };
   }
 
-  return buildSession(token, config);
+  const refreshedState = await maybeRefreshAccount(token, config);
+
+  return {
+    session: await buildSession(refreshedState.token, config),
+    token: refreshedState.token,
+    refreshed: refreshedState.refreshed,
+  };
 }

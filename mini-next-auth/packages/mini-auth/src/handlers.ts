@@ -1,13 +1,14 @@
 // src/handlers.ts
 
-import { clearSessionCookie } from "./cookie.js";
+import { clearSessionCookie, setSessionCookie } from "./cookie.js";
+import { createToken } from "./jwt.js";
 import { MiniAuthConfig, Provider } from "./types.js";
 import {
   canSignIn,
   createSessionForUser,
   deleteStoredSession,
   getAuthPages,
-  resolveSession,
+  resolveSessionState,
 } from "./session-store.js";
 import {
   createOAuthAuthorizationRequest,
@@ -95,9 +96,27 @@ export function createHandlers(
       "Content-Type": "application/json",
     };
 
-    const session = await resolveSession(req.headers.get("cookie"), config, "server");
+    const state = await resolveSessionState(
+      req.headers.get("cookie"),
+      config,
+      "server"
+    );
 
-    return new Response(JSON.stringify({ session }), { headers: jsonHeaders });
+    const res = new Response(JSON.stringify({ session: state.session }), {
+      headers: jsonHeaders,
+    });
+
+    if (state.refreshed && state.token) {
+      res.headers.set(
+        "Set-Cookie",
+        setSessionCookie(
+          createToken(state.token, config.secret),
+          config.session?.maxAge ?? 86400
+        )
+      );
+    }
+
+    return res;
   }
 
   async function handleSignOut(req?: Request) {
@@ -165,7 +184,11 @@ export function createHandlers(
           return res;
         }
 
-        const sessionCookie = await createSessionForUser(result.user, config);
+        const sessionCookie = await createSessionForUser(
+          result.user,
+          config,
+          result.account
+        );
         const res = createRedirectResponse(new URL(result.callbackUrl, req.url));
         res.headers.append("Set-Cookie", sessionCookie);
 

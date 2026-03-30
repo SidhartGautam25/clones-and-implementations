@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { CredentialsProvider, MiniAuth } from "mini-auth";
 import { KeycloakProvider } from "mini-auth-oidc";
+import { memoryAuthAdapter } from "./auth-adapter";
 import { users } from "./users";
 
 export const { handlers, auth, signIn, signOut } = MiniAuth({
@@ -12,6 +13,7 @@ export const { handlers, auth, signIn, signOut } = MiniAuth({
     strategy: "jwt",
     maxAge: 60 * 60 * 24,
   },
+  adapter: memoryAuthAdapter,
   getCookieHeader: async () => {
     const headerStore = await headers();
     return headerStore.get("cookie");
