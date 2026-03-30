@@ -183,9 +183,10 @@ export async function deleteStoredSession(
 export async function resolveSession(
   cookieHeader: string | null,
   config: MiniAuthConfig,
-  mode: "server" | "edge" = "server"
+  mode: "server" | "edge" = "server",
+  origin?: string
 ): Promise<Session | null> {
-  const state = await resolveSessionState(cookieHeader, config, mode);
+  const state = await resolveSessionState(cookieHeader, config, mode, origin);
   return state.session;
 }
 
@@ -199,15 +200,22 @@ export function getOAuthProvider(
 
 async function maybeRefreshAccount(
   token: AuthToken,
-  config: MiniAuthConfig
+  config: MiniAuthConfig,
+  origin?: string
 ): Promise<{ token: AuthToken; refreshed: boolean }> {
   const account = token.account;
+  const refreshToken = account?.refreshToken ?? account?.refresh_token;
+  const expiresAt =
+    account?.expiresAt ??
+    (typeof account?.expires_at === "number"
+      ? account.expires_at * 1000
+      : undefined);
 
   if (
     !account ||
-    !account.refreshToken ||
-    !account.expiresAt ||
-    account.expiresAt > Date.now()
+    !refreshToken ||
+    !expiresAt ||
+    expiresAt > Date.now()
   ) {
     return { token, refreshed: false };
   }
@@ -223,12 +231,15 @@ async function maybeRefreshAccount(
   try {
     refreshedTokens = await provider.refreshTokens({
       accessToken: account.accessToken,
-      refreshToken: account.refreshToken,
-      idToken: account.idToken,
-      tokenType: account.tokenType,
-      expiresAt: account.expiresAt,
+      refreshToken,
+      idToken: account.idToken ?? account.id_token,
+      tokenType: account.tokenType ?? account.token_type,
+      expiresAt,
       scope: account.scope,
-      redirectUri: account.redirectUri,
+      redirectUri:
+        origin && account.provider
+          ? `${origin}/api/auth/callback/${account.provider}`
+          : account.redirectUri,
     });
   } catch {
     return { token, refreshed: false };
@@ -237,15 +248,25 @@ async function maybeRefreshAccount(
   const refreshedAccount: AuthAccount = {
     ...account,
     accessToken: refreshedTokens.accessToken,
-    refreshToken: refreshedTokens.refreshToken ?? account.refreshToken,
-    idToken: refreshedTokens.idToken ?? account.idToken,
-    tokenType: refreshedTokens.tokenType ?? account.tokenType,
-    expiresAt: refreshedTokens.expiresAt ?? account.expiresAt,
+    refreshToken: refreshedTokens.refreshToken ?? refreshToken,
+    idToken: refreshedTokens.idToken ?? account.idToken ?? account.id_token,
+    tokenType:
+      refreshedTokens.tokenType ?? account.tokenType ?? account.token_type,
+    expiresAt: refreshedTokens.expiresAt ?? expiresAt,
     scope: refreshedTokens.scope ?? account.scope,
     redirectUri:
       typeof refreshedTokens.redirectUri === "string"
         ? refreshedTokens.redirectUri
         : account.redirectUri,
+    access_token: refreshedTokens.accessToken,
+    refresh_token: refreshedTokens.refreshToken ?? refreshToken,
+    id_token: refreshedTokens.idToken ?? account.idToken ?? account.id_token,
+    token_type:
+      refreshedTokens.tokenType ?? account.tokenType ?? account.token_type,
+    expires_at:
+      refreshedTokens.expiresAt
+        ? Math.floor(refreshedTokens.expiresAt / 1000)
+        : account.expires_at,
   };
 
   if (config.adapter?.updateAccountTokens) {
@@ -264,7 +285,8 @@ async function maybeRefreshAccount(
 export async function resolveSessionState(
   cookieHeader: string | null,
   config: MiniAuthConfig,
-  mode: "server" | "edge" = "server"
+  mode: "server" | "edge" = "server",
+  origin?: string
 ): Promise<{ session: Session | null; token: AuthToken | null; refreshed: boolean }> {
   const value = getSessionFromCookie(cookieHeader);
 
@@ -310,7 +332,7 @@ export async function resolveSessionState(
     return { session: null, token: null, refreshed: false };
   }
 
-  const refreshedState = await maybeRefreshAccount(token, config);
+  const refreshedState = await maybeRefreshAccount(token, config, origin);
 
   return {
     session: await buildSession(refreshedState.token, config),

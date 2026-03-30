@@ -1,6 +1,7 @@
 import {
   MiniKeycloakClient,
   MiniKeycloakConfig,
+  MiniKeycloakRealm,
   MiniKeycloakUser,
 } from "./types.js";
 
@@ -13,7 +14,12 @@ type AuthorizationRecord = {
   codeChallengeMethod?: string;
 };
 
-type TokenRecord = MiniKeycloakUser;
+type TokenRecord = {
+  user: MiniKeycloakUser;
+  clientId: string;
+  scope: string;
+  expiresAt: number;
+};
 type RefreshTokenRecord = {
   user: MiniKeycloakUser;
   clientId: string;
@@ -95,7 +101,14 @@ async function issueTokenSet(params: {
   existingRefreshToken?: string;
 }) {
   const accessToken = randomValue("access");
-  accessTokens.set(accessToken, params.user);
+  const expiresIn = 300;
+  const expiresAt = Math.floor(Date.now() / 1000) + expiresIn;
+  accessTokens.set(accessToken, {
+    user: params.user,
+    clientId: params.clientId,
+    scope: params.scope,
+    expiresAt,
+  });
 
   const wantsOfflineAccess = params.scope.split(/\s+/).includes("offline_access");
   const refreshToken =
@@ -115,7 +128,7 @@ async function issueTokenSet(params: {
   const idToken = await signJwt({
     iss: params.issuer,
     aud: params.clientId,
-    exp: now + 300,
+    exp: expiresAt,
     iat: now,
     nonce: params.nonce,
     sub: params.user.sub,
@@ -129,7 +142,7 @@ async function issueTokenSet(params: {
     refresh_token: refreshToken,
     id_token: idToken,
     token_type: "Bearer",
-    expires_in: 300,
+    expires_in: expiresIn,
     scope: params.scope,
   };
 }
@@ -153,34 +166,62 @@ async function exportJwks() {
   };
 }
 
-function buildIssuer(origin: string, config: MiniKeycloakConfig) {
-  const basePath = config.issuerPath ?? "/api/mock-oidc";
-  const normalizedPath = basePath.startsWith("/") ? basePath : `/${basePath}`;
-  return `${origin}${normalizedPath}`;
+function getIssuerBasePath(config: MiniKeycloakConfig) {
+  return config.issuerPath ?? "/api/mock-oidc";
 }
 
-function resolveClients(config: MiniKeycloakConfig): MiniKeycloakClient[] {
-  if (config.clients?.length) {
-    return config.clients;
+function buildIssuer(
+  origin: string,
+  config: MiniKeycloakConfig,
+  realmName: string
+) {
+  const basePath = getIssuerBasePath(config);
+  const normalizedPath = basePath.startsWith("/") ? basePath : `/${basePath}`;
+  return `${origin}${normalizedPath}/realms/${realmName}`;
+}
+
+function resolveRealms(config: MiniKeycloakConfig): MiniKeycloakRealm[] {
+  if (config.realms?.length) {
+    return config.realms;
   }
 
   return [
     {
-      clientId: config.clientId ?? "mini-auth-demo-client",
-      public: true,
+      name: config.realm ?? "demo",
+      clients: config.clients?.length
+        ? config.clients
+        : [
+            {
+              clientId: config.clientId ?? "mini-auth-demo-client",
+              public: true,
+            },
+          ],
     },
   ];
 }
 
 function getClient(
-  clients: MiniKeycloakClient[],
+  realm: MiniKeycloakRealm,
   clientId: string | null
 ): MiniKeycloakClient | null {
   if (!clientId) {
     return null;
   }
 
-  return clients.find((client) => client.clientId === clientId) ?? null;
+  return realm.clients.find((client) => client.clientId === clientId) ?? null;
+}
+
+function getRealmForRequest(
+  req: Request,
+  config: MiniKeycloakConfig,
+  realms: MiniKeycloakRealm[]
+) {
+  const pathname = new URL(req.url).pathname;
+  const basePath = getIssuerBasePath(config).replace(/\/$/, "");
+  const match = pathname.match(new RegExp(`${basePath}/realms/([^/]+)`));
+  const realmName = match?.[1] ?? config.realm ?? realms[0]?.name;
+
+  return realms.find((realm) => realm.name === realmName) ?? null;
 }
 
 function matchesAllowedUri(uri: string, allowedUris?: string[]) {
@@ -194,13 +235,19 @@ function matchesAllowedUri(uri: string, allowedUris?: string[]) {
 export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
   const user = config.defaultUser ?? defaultUser();
   const defaultClientId = config.clientId ?? "mini-auth-demo-client";
-  const clients = resolveClients(config);
+  const realms = resolveRealms(config);
   const rotateRefreshToken = config.rotateRefreshToken ?? true;
 
   return {
     async authorize(req: Request) {
       const url = new URL(req.url);
-      const client = getClient(clients, url.searchParams.get("client_id"));
+      const realm = getRealmForRequest(req, config, realms);
+
+      if (!realm) {
+        return new Response("Invalid realm", { status: 400 });
+      }
+
+      const client = getClient(realm, url.searchParams.get("client_id"));
       const redirectUri = url.searchParams.get("redirect_uri");
       const state = url.searchParams.get("state");
       const scope = url.searchParams.get("scope") ?? "openid profile email";
@@ -242,9 +289,15 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
       const body = await req.text();
       const params = new URLSearchParams(body);
       const grantType = params.get("grant_type");
-      const issuer = buildIssuer(new URL(req.url).origin, config);
+      const realm = getRealmForRequest(req, config, realms);
+
+      if (!realm) {
+        return Response.json({ error: "invalid_realm" }, { status: 400 });
+      }
+
+      const issuer = buildIssuer(new URL(req.url).origin, config, realm.name);
       const requestedClientId = params.get("client_id") ?? defaultClientId;
-      const client = getClient(clients, requestedClientId);
+      const client = getClient(realm, requestedClientId);
 
       if (!client) {
         return Response.json({ error: "invalid_client" }, { status: 400 });
@@ -346,15 +399,15 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
 
       const profile = accessTokens.get(accessToken);
 
-      if (!profile) {
+      if (!profile || profile.expiresAt <= Math.floor(Date.now() / 1000)) {
         return Response.json({ error: "invalid_token" }, { status: 401 });
       }
 
       return Response.json({
-        sub: profile.sub,
-        email: profile.email,
-        name: profile.name,
-        preferred_username: profile.preferredUsername,
+        sub: profile.user.sub,
+        email: profile.user.email,
+        name: profile.user.name,
+        preferred_username: profile.user.preferredUsername,
       });
     },
 
@@ -363,7 +416,13 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
     },
 
     async discovery(req: Request) {
-      const issuer = buildIssuer(new URL(req.url).origin, config);
+      const realm = getRealmForRequest(req, config, realms);
+
+      if (!realm) {
+        return Response.json({ error: "invalid_realm" }, { status: 400 });
+      }
+
+      const issuer = buildIssuer(new URL(req.url).origin, config, realm.name);
 
       return Response.json({
         issuer,
@@ -372,6 +431,8 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
         userinfo_endpoint: `${issuer}/protocol/openid-connect/userinfo`,
         jwks_uri: `${issuer}/protocol/openid-connect/certs`,
         end_session_endpoint: `${issuer}/protocol/openid-connect/logout`,
+        revocation_endpoint: `${issuer}/protocol/openid-connect/revoke`,
+        introspection_endpoint: `${issuer}/protocol/openid-connect/introspect`,
         response_types_supported: ["code"],
         grant_types_supported: ["authorization_code", "refresh_token"],
         subject_types_supported: ["public"],
@@ -386,7 +447,13 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
 
     async logout(req: Request) {
       const url = new URL(req.url);
-      const client = getClient(clients, url.searchParams.get("client_id"));
+      const realm = getRealmForRequest(req, config, realms);
+
+      if (!realm) {
+        return new Response("Invalid realm", { status: 400 });
+      }
+
+      const client = getClient(realm, url.searchParams.get("client_id"));
       const postLogoutRedirectUri = url.searchParams.get(
         "post_logout_redirect_uri"
       );
@@ -414,6 +481,88 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
       }
 
       return Response.redirect(redirectUrl);
+    },
+
+    async revoke(req: Request) {
+      const realm = getRealmForRequest(req, config, realms);
+
+      if (!realm) {
+        return Response.json({ error: "invalid_realm" }, { status: 400 });
+      }
+
+      const params = new URLSearchParams(await req.text());
+      const client = getClient(realm, params.get("client_id") ?? defaultClientId);
+
+      if (!client) {
+        return Response.json({ error: "invalid_client" }, { status: 400 });
+      }
+
+      if (!client.public && client.clientSecret !== params.get("client_secret")) {
+        return Response.json({ error: "invalid_client" }, { status: 400 });
+      }
+
+      const token = params.get("token");
+
+      if (token) {
+        accessTokens.delete(token);
+        refreshTokens.delete(token);
+      }
+
+      return new Response(null, { status: 200 });
+    },
+
+    async introspect(req: Request) {
+      const realm = getRealmForRequest(req, config, realms);
+
+      if (!realm) {
+        return Response.json({ error: "invalid_realm" }, { status: 400 });
+      }
+
+      const params = new URLSearchParams(await req.text());
+      const client = getClient(realm, params.get("client_id") ?? defaultClientId);
+
+      if (!client) {
+        return Response.json({ error: "invalid_client" }, { status: 400 });
+      }
+
+      if (!client.public && client.clientSecret !== params.get("client_secret")) {
+        return Response.json({ error: "invalid_client" }, { status: 400 });
+      }
+
+      const token = params.get("token");
+
+      if (!token) {
+        return Response.json({ active: false });
+      }
+
+      const accessRecord = accessTokens.get(token);
+
+      if (accessRecord) {
+        const active = accessRecord.expiresAt > Math.floor(Date.now() / 1000);
+
+        return Response.json({
+          active,
+          client_id: accessRecord.clientId,
+          scope: accessRecord.scope,
+          sub: accessRecord.user.sub,
+          exp: accessRecord.expiresAt,
+          token_type: "Bearer",
+        });
+      }
+
+      const refreshRecord = refreshTokens.get(token);
+
+      if (refreshRecord) {
+        return Response.json({
+          active: true,
+          client_id: refreshRecord.clientId,
+          scope: refreshRecord.scope,
+          sub: refreshRecord.user.sub,
+          token_type: "Refresh",
+        });
+      }
+
+      return Response.json({ active: false });
     },
   };
 }

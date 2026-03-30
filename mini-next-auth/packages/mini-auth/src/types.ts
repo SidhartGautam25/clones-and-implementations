@@ -6,6 +6,10 @@ export interface MiniAuthConfig {
   session?: SessionConfig;
   adapter?: AuthAdapter;
   getCookieHeader?: () => Awaitable<string | null>;
+  getRequestContext?: () => Awaitable<{
+    cookieHeader: string | null;
+    origin?: string | null;
+  }>;
 }
 
 export interface User {
@@ -108,6 +112,7 @@ export interface OAuthTokens {
 }
 
 export interface AuthAccount {
+  type?: "oauth" | "oidc" | "credentials";
   provider: string;
   providerAccountId: string;
   accessToken: string;
@@ -117,6 +122,12 @@ export interface AuthAccount {
   expiresAt?: number;
   scope?: string;
   redirectUri?: string;
+  access_token?: string;
+  refresh_token?: string;
+  id_token?: string;
+  token_type?: string;
+  expires_at?: number;
+  session_state?: string;
   [key: string]: unknown;
 }
 

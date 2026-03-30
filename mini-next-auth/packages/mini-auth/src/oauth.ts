@@ -225,6 +225,7 @@ function buildAccount(
   tokens: OAuthTokens
 ): AuthAccount {
   return {
+    type: "oauth",
     provider: providerId,
     providerAccountId:
       typeof profile.sub === "string"
@@ -245,6 +246,20 @@ function buildAccount(
     scope: typeof tokens.scope === "string" ? tokens.scope : undefined,
     redirectUri:
       typeof tokens.redirectUri === "string" ? tokens.redirectUri : undefined,
+    access_token: tokens.accessToken,
+    refresh_token:
+      typeof tokens.refreshToken === "string" ? tokens.refreshToken : undefined,
+    id_token: typeof tokens.idToken === "string" ? tokens.idToken : undefined,
+    token_type:
+      typeof tokens.tokenType === "string" ? tokens.tokenType : undefined,
+    expires_at:
+      typeof tokens.expiresAt === "number"
+        ? Math.floor(tokens.expiresAt / 1000)
+        : undefined,
+    session_state:
+      typeof tokens.session_state === "string"
+        ? tokens.session_state
+        : undefined,
   };
 }
 

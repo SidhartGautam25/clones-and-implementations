@@ -1,20 +1,24 @@
 import { createMiniKeycloak } from "mini-keycloak";
 
 export const miniKeycloak = createMiniKeycloak({
-  issuerPath: "/api/mock-oidc/realms/demo",
-  realm: "demo",
+  issuerPath: "/api/mock-oidc",
   clientId: "mini-auth-demo-client",
-  clients: [
+  realms: [
     {
-      clientId: "mini-auth-demo-client",
-      public: true,
-      redirectUris: [
-        "http://localhost:3000/api/auth/callback/keycloak",
-        "http://localhost:3001/api/auth/callback/keycloak",
-      ],
-      postLogoutRedirectUris: [
-        "http://localhost:3000/login",
-        "http://localhost:3001/login",
+      name: "demo",
+      clients: [
+        {
+          clientId: "mini-auth-demo-client",
+          public: true,
+          redirectUris: [
+            "http://localhost:3000/api/auth/callback/keycloak",
+            "http://localhost:3001/api/auth/callback/keycloak",
+          ],
+          postLogoutRedirectUris: [
+            "http://localhost:3000/login",
+            "http://localhost:3001/login",
+          ],
+        },
       ],
     },
   ],

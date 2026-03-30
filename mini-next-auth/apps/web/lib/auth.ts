@@ -1,7 +1,6 @@
 import { headers } from "next/headers";
-import { CredentialsProvider, MiniAuth } from "mini-auth";
+import { CredentialsProvider, MemoryAdapter, MiniAuth } from "mini-auth";
 import { KeycloakProvider } from "mini-auth-oidc";
-import { memoryAuthAdapter } from "./auth-adapter";
 import { users } from "./users";
 
 export const { handlers, auth, signIn, signOut } = MiniAuth({
@@ -13,10 +12,18 @@ export const { handlers, auth, signIn, signOut } = MiniAuth({
     strategy: "jwt",
     maxAge: 60 * 60 * 24,
   },
-  adapter: memoryAuthAdapter,
-  getCookieHeader: async () => {
+  adapter: MemoryAdapter(),
+  getRequestContext: async () => {
     const headerStore = await headers();
-    return headerStore.get("cookie");
+    const host = headerStore.get("x-forwarded-host") ?? headerStore.get("host");
+    const proto =
+      headerStore.get("x-forwarded-proto") ??
+      (host?.startsWith("localhost") ? "http" : "https");
+
+    return {
+      cookieHeader: headerStore.get("cookie"),
+      origin: host ? `${proto}://${host}` : null,
+    };
   },
   providers: [
     CredentialsProvider({

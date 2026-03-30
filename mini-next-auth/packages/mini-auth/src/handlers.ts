@@ -101,7 +101,8 @@ export function createHandlers(
     const state = await resolveSessionState(
       req.headers.get("cookie"),
       config,
-      "server"
+      "server",
+      new URL(req.url).origin
     );
 
     const res = new Response(JSON.stringify({ session: state.session }), {
@@ -124,7 +125,7 @@ export function createHandlers(
   async function handleSignOut(req?: Request, redirectTo?: string | null) {
     const cookieHeader = req?.headers.get("cookie") ?? null;
     const sessionState = req
-      ? await resolveSessionState(cookieHeader, config, "server")
+      ? await resolveSessionState(cookieHeader, config, "server", new URL(req.url).origin)
       : { session: null, token: null, refreshed: false };
 
     await deleteStoredSession(cookieHeader, config);

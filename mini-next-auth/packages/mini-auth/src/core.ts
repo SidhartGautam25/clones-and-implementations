@@ -9,10 +9,19 @@ export function MiniAuth(config: MiniAuthConfig) {
   const clientHelpers = createClientHelpers(config.pages);
 
   async function auth(req?: Request | { headers: Headers }) {
+    const requestContext = config.getRequestContext
+      ? await config.getRequestContext()
+      : null;
     const cookieHeader =
       req?.headers.get("cookie") ||
+      requestContext?.cookieHeader ||
       (config.getCookieHeader ? await config.getCookieHeader() : null);
-    return resolveSession(cookieHeader, config, "server");
+    const origin =
+      req instanceof Request
+        ? new URL(req.url).origin
+        : requestContext?.origin ?? null;
+
+    return resolveSession(cookieHeader, config, "server", origin ?? undefined);
   }
 
   const handlers = createHandlers(config, providers);

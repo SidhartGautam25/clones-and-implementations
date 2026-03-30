@@ -13,11 +13,17 @@ export interface MiniKeycloakClient {
   public?: boolean;
 }
 
+export interface MiniKeycloakRealm {
+  name: string;
+  clients: MiniKeycloakClient[];
+}
+
 export interface MiniKeycloakConfig {
   issuerPath?: string;
   realm?: string;
   clientId?: string;
   clients?: MiniKeycloakClient[];
+  realms?: MiniKeycloakRealm[];
   defaultUser?: MiniKeycloakUser;
   rotateRefreshToken?: boolean;
 }
