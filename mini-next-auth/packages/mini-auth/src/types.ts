@@ -62,7 +62,7 @@ export interface AuthAdapter {
 export type Awaitable<T> = T | Promise<T>;
 
 export type Credentials = Record<string, string>;
-export type OAuthCheck = "state" | "pkce";
+export type OAuthCheck = "state" | "pkce" | "nonce";
 
 export interface CredentialsProviderConfig {
   name?: string;
@@ -79,6 +79,7 @@ export interface CredentialsProviderInstance {
 export interface OAuthAuthorizationUrlParams {
   redirectUri: string;
   state?: string;
+  nonce?: string;
   codeVerifier?: string;
   codeChallenge?: string;
   codeChallengeMethod?: "S256";
@@ -108,6 +109,11 @@ export interface OAuthTokenRequestParams {
   codeVerifier?: string;
 }
 
+export interface OAuthTokenValidationParams {
+  tokens: OAuthTokens;
+  nonce?: string;
+}
+
 export interface OAuthProfileToUserParams {
   profile: OAuthUserProfile;
   tokens: OAuthTokens;
@@ -126,6 +132,7 @@ export interface OAuthProviderInstance {
   ): Awaitable<OAuthTokens>;
   fetchUserProfile(tokens: OAuthTokens): Awaitable<OAuthUserProfile>;
   mapProfileToUser?(params: OAuthProfileToUserParams): Awaitable<User>;
+  validateTokens?(params: OAuthTokenValidationParams): Awaitable<void>;
 }
 
 export type Provider = CredentialsProviderInstance | OAuthProviderInstance;

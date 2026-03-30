@@ -54,12 +54,14 @@ export async function createOAuthAuthorizationRequest(params: {
   const redirectUri = `${params.origin}/api/auth/callback/${params.provider.id}`;
 
   const state = checks.has("state") ? randomString(24) : undefined;
+  const nonce = checks.has("nonce") ? randomString(24) : undefined;
   const codeVerifier = checks.has("pkce") ? randomString(48) : undefined;
   const codeChallenge = codeVerifier ? await sha256(codeVerifier) : undefined;
 
   const authorizationUrl = await params.provider.createAuthorizationUrl({
     redirectUri,
     state,
+    nonce,
     codeVerifier,
     codeChallenge,
     codeChallengeMethod: codeChallenge ? "S256" : undefined,
@@ -82,6 +84,13 @@ export async function createOAuthAuthorizationRequest(params: {
     response.headers.append(
       "Set-Cookie",
       setTransientCookie(`mini-auth.pkce.${params.provider.id}`, codeVerifier)
+    );
+  }
+
+  if (nonce) {
+    response.headers.append(
+      "Set-Cookie",
+      setTransientCookie(`mini-auth.nonce.${params.provider.id}`, nonce)
     );
   }
 
@@ -122,6 +131,7 @@ export async function finishOAuthCallback(params: {
       clearCookies: [
         clearCookie(`mini-auth.state.${params.provider.id}`),
         clearCookie(`mini-auth.pkce.${params.provider.id}`),
+        clearCookie(`mini-auth.nonce.${params.provider.id}`),
       ],
     };
   }
@@ -134,6 +144,7 @@ export async function finishOAuthCallback(params: {
       clearCookies: [
         clearCookie(`mini-auth.state.${params.provider.id}`),
         clearCookie(`mini-auth.pkce.${params.provider.id}`),
+        clearCookie(`mini-auth.nonce.${params.provider.id}`),
       ],
     };
   }
@@ -167,15 +178,25 @@ export async function finishOAuthCallback(params: {
       clearCookies: [
         clearCookie(`mini-auth.state.${params.provider.id}`),
         clearCookie(`mini-auth.pkce.${params.provider.id}`),
+        clearCookie(`mini-auth.nonce.${params.provider.id}`),
       ],
     };
   }
+
+  const nonce = getCookie(cookieHeader, `mini-auth.nonce.${params.provider.id}`);
 
   const tokens = await params.provider.exchangeCodeForTokens({
     code,
     redirectUri,
     codeVerifier: codeVerifier ?? undefined,
   });
+
+  if (params.provider.validateTokens) {
+    await params.provider.validateTokens({
+      tokens,
+      nonce: nonce ?? undefined,
+    });
+  }
 
   const profile = await params.provider.fetchUserProfile(tokens);
   const user = await mapOAuthProfileToUser(params.provider, profile, tokens);
@@ -189,6 +210,7 @@ export async function finishOAuthCallback(params: {
     clearCookies: [
       clearCookie(`mini-auth.state.${params.provider.id}`),
       clearCookie(`mini-auth.pkce.${params.provider.id}`),
+      clearCookie(`mini-auth.nonce.${params.provider.id}`),
       clearCookie(`mini-auth.callback-url.${params.provider.id}`),
     ],
   };

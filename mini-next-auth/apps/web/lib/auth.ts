@@ -1,6 +1,6 @@
 import { headers } from "next/headers";
 import { CredentialsProvider, MiniAuth } from "mini-auth";
-import { KeycloakProvider } from "../../../packages/mini-auth-oidc/src/providers";
+import { KeycloakProvider } from "mini-auth-oidc";
 import { users } from "./users";
 
 export const { handlers, auth, signIn, signOut } = MiniAuth({

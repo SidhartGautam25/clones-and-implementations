@@ -2,16 +2,20 @@ import {
   OAuthCheck,
   OAuthProviderInstance,
   OAuthTokenRequestParams,
+  OAuthTokenValidationParams,
   OAuthTokens,
   OAuthUserProfile,
   User,
 } from "mini-auth";
+import { validateIdToken } from "./id-token.js";
 
 export interface OIDCProviderConfig {
   id: string;
   name?: string;
   clientId: string;
   clientSecret?: string;
+  issuer?: string;
+  jwksUri?: string;
   authorizationEndpoint: string;
   tokenEndpoint: string;
   userInfoEndpoint: string;
@@ -19,6 +23,7 @@ export interface OIDCProviderConfig {
   checks?: OAuthCheck[];
   extraParams?: Record<string, string>;
   mapProfileToUser?: (profile: OAuthUserProfile, tokens: OAuthTokens) => User | Promise<User>;
+  requireIdToken?: boolean;
 }
 
 export interface KeycloakProviderConfig {
@@ -32,6 +37,7 @@ export interface KeycloakProviderConfig {
   checks?: OAuthCheck[];
   extraParams?: Record<string, string>;
   mapProfileToUser?: (profile: OAuthUserProfile, tokens: OAuthTokens) => User | Promise<User>;
+  requireIdToken?: boolean;
 }
 
 function resolveEndpoint(endpoint: string, redirectUri: string) {
@@ -56,6 +62,10 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
 
       if (params.state) {
         url.searchParams.set("state", params.state);
+      }
+
+      if (params.nonce) {
+        url.searchParams.set("nonce", params.nonce);
       }
 
       if (params.codeChallenge) {
@@ -147,6 +157,23 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
 
       return (await res.json()) as OAuthUserProfile;
     },
+    async validateTokens(params: OAuthTokenValidationParams) {
+      if (!config.requireIdToken && !params.tokens.idToken) {
+        return;
+      }
+
+      if (!params.tokens.idToken) {
+        throw new Error("Missing ID token");
+      }
+
+      await validateIdToken({
+        idToken: params.tokens.idToken,
+        clientId: config.clientId,
+        issuer: config.issuer,
+        nonce: params.nonce,
+        jwksUri: config.jwksUri,
+      });
+    },
     async mapProfileToUser(params) {
       if (config.mapProfileToUser) {
         return config.mapProfileToUser(params.profile, params.tokens);
@@ -179,6 +206,8 @@ export function KeycloakProvider(
     name: config.name ?? "Keycloak",
     clientId: config.clientId,
     clientSecret: config.clientSecret,
+    issuer,
+    jwksUri: `${issuer}/protocol/openid-connect/certs`,
     authorizationEndpoint: `${issuer}/protocol/openid-connect/auth`,
     tokenEndpoint: `${issuer}/protocol/openid-connect/token`,
     userInfoEndpoint: `${issuer}/protocol/openid-connect/userinfo`,
@@ -186,5 +215,6 @@ export function KeycloakProvider(
     checks: config.checks,
     extraParams: config.extraParams,
     mapProfileToUser: config.mapProfileToUser,
+    requireIdToken: config.requireIdToken,
   });
 }
