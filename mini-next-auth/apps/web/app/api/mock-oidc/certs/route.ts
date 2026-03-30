@@ -1,5 +1,3 @@
-import { getMockJwks } from "@/lib/mock-oidc";
+import { miniKeycloak } from "@/lib/keycloak";
 
-export async function GET() {
-  return Response.json(await getMockJwks());
-}
+export const GET = miniKeycloak.certs;
