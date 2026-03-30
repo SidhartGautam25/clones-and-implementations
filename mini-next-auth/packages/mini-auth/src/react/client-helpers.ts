@@ -23,6 +23,23 @@ export function createClientHelpers(pages?: AuthPages) {
 }
 
 export async function signIn(provider: string, options: SignInOptions) {
+  if (provider !== "credentials") {
+    const signinUrl = new URL(DEFAULT_SIGNIN_PATH, window.location.origin);
+    signinUrl.searchParams.set("provider", provider);
+
+    if (options.redirectTo) {
+      signinUrl.searchParams.set("redirectTo", options.redirectTo);
+    }
+
+    window.location.assign(signinUrl.toString());
+
+    return {
+      ok: true,
+      error: null,
+      status: 200,
+    };
+  }
+
   const res = await fetch(DEFAULT_SIGNIN_PATH, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

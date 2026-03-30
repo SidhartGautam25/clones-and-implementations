@@ -62,6 +62,7 @@ export interface AuthAdapter {
 export type Awaitable<T> = T | Promise<T>;
 
 export type Credentials = Record<string, string>;
+export type OAuthCheck = "state" | "pkce";
 
 export interface CredentialsProviderConfig {
   name?: string;
@@ -75,7 +76,59 @@ export interface CredentialsProviderInstance {
   authorize(credentials: Credentials): Awaitable<User | null>;
 }
 
-export type Provider = CredentialsProviderInstance;
+export interface OAuthAuthorizationUrlParams {
+  redirectUri: string;
+  state?: string;
+  codeVerifier?: string;
+  codeChallenge?: string;
+  codeChallengeMethod?: "S256";
+}
+
+export interface OAuthTokens {
+  accessToken: string;
+  refreshToken?: string;
+  idToken?: string;
+  tokenType?: string;
+  expiresAt?: number;
+  scope?: string;
+  [key: string]: unknown;
+}
+
+export interface OAuthUserProfile {
+  sub?: string;
+  email?: string;
+  name?: string;
+  preferred_username?: string;
+  [key: string]: unknown;
+}
+
+export interface OAuthTokenRequestParams {
+  code: string;
+  redirectUri: string;
+  codeVerifier?: string;
+}
+
+export interface OAuthProfileToUserParams {
+  profile: OAuthUserProfile;
+  tokens: OAuthTokens;
+}
+
+export interface OAuthProviderInstance {
+  id: string;
+  type: "oauth";
+  name: string;
+  checks: OAuthCheck[];
+  createAuthorizationUrl(
+    params: OAuthAuthorizationUrlParams
+  ): Awaitable<string | URL>;
+  exchangeCodeForTokens(
+    params: OAuthTokenRequestParams
+  ): Awaitable<OAuthTokens>;
+  fetchUserProfile(tokens: OAuthTokens): Awaitable<OAuthUserProfile>;
+  mapProfileToUser?(params: OAuthProfileToUserParams): Awaitable<User>;
+}
+
+export type Provider = CredentialsProviderInstance | OAuthProviderInstance;
 
 export interface JWTCallbackParams {
   token: AuthToken;

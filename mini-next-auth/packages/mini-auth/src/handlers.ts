@@ -9,9 +9,19 @@ import {
   getAuthPages,
   resolveSession,
 } from "./session-store.js";
+import {
+  createOAuthAuthorizationRequest,
+  finishOAuthCallback,
+  getOAuthCallbackProvider,
+  isOAuthProvider,
+} from "./oauth.js";
 
 function getCredentialsProvider(providers: Provider[]) {
   return providers.find((provider) => provider.type === "credentials") ?? null;
+}
+
+function getProviderById(providers: Provider[], providerId: string) {
+  return providers.find((provider) => provider.id === providerId) ?? null;
 }
 
 export function createHandlers(
@@ -23,6 +33,12 @@ export function createHandlers(
   function getAction(req: Request) {
     const { pathname } = new URL(req.url);
     const segments = pathname.split("/").filter(Boolean);
+    const callbackIndex = segments.indexOf("callback");
+
+    if (callbackIndex >= 0) {
+      return "callback";
+    }
+
     return segments.at(-1) ?? null;
   }
 
@@ -93,7 +109,62 @@ export function createHandlers(
       }
 
       if (action === "signin") {
+        const url = new URL(req.url);
+        const providerId = url.searchParams.get("provider");
+
+        if (!providerId) {
+          return Response.redirect(new URL(pages.signIn, req.url));
+        }
+
+        const provider = getProviderById(providers, providerId);
+
+        if (isOAuthProvider(provider)) {
+          return createOAuthAuthorizationRequest({
+            provider,
+            origin: url.origin,
+            redirectTo: url.searchParams.get("redirectTo"),
+          });
+        }
+
         return Response.redirect(new URL(pages.signIn, req.url));
+      }
+
+      if (action === "callback") {
+        const provider = getOAuthCallbackProvider(
+          req,
+          providers.filter(isOAuthProvider)
+        );
+
+        if (!provider) {
+          return new Response("Provider not supported", { status: 400 });
+        }
+
+        const result = await finishOAuthCallback({
+          req,
+          provider,
+        });
+
+        if (!result.ok) {
+          const redirectUrl = new URL(pages.error, req.url);
+          redirectUrl.searchParams.set("error", result.error);
+          const res = Response.redirect(redirectUrl);
+
+          for (const cookie of result.clearCookies) {
+            res.headers.append("Set-Cookie", cookie);
+          }
+
+          return res;
+        }
+
+        const sessionCookie = await createSessionForUser(result.user, config);
+        const res = Response.redirect(new URL(result.callbackUrl, req.url));
+        res.headers.append("Set-Cookie", sessionCookie);
+
+        for (const cookie of result.clearCookies) {
+          res.headers.append("Set-Cookie", cookie);
+        }
+
+        return res;
       }
 
       if (action === "signout") {

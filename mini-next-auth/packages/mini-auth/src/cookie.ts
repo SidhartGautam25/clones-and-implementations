@@ -9,6 +9,10 @@ export function clearSessionCookie() {
 }
 
 export function getSessionFromCookie(cookieHeader: string | null) {
+  return getCookie(cookieHeader, COOKIE_NAME);
+}
+
+export function getCookie(cookieHeader: string | null, name: string) {
   if (!cookieHeader) return null;
 
   const cookies = Object.fromEntries(
@@ -22,5 +26,9 @@ export function getSessionFromCookie(cookieHeader: string | null) {
     })
   );
 
-  return cookies[COOKIE_NAME] || null;
+  return cookies[name] || null;
+}
+
+export function clearCookie(name: string) {
+  return `${name}=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax`;
 }
