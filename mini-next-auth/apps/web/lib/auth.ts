@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { CredentialsProvider, MiniAuth } from "mini-auth";
+import { KeycloakProvider } from "../../../packages/mini-auth-oidc/src/providers";
 import { users } from "./users";
 
 export const { handlers, auth, signIn, signOut } = MiniAuth({
@@ -35,9 +36,30 @@ export const { handlers, auth, signIn, signOut } = MiniAuth({
         };
       },
     }),
+    KeycloakProvider({
+      issuer: "/api/mock-oidc",
+      clientId: "mini-auth-demo-client",
+      id: "keycloak",
+      name: "Keycloak Demo",
+      checks: ["state", "pkce"],
+      mapProfileToUser(profile) {
+        return {
+          id: typeof profile.sub === "string" ? profile.sub : "keycloak-demo",
+          email:
+            typeof profile.email === "string"
+              ? profile.email
+              : "keycloak-demo@test.com",
+          role: "admin",
+        };
+      },
+    }),
   ],
   callbacks: {
     async signIn({ user, credentials, provider }) {
+      if (provider === "keycloak") {
+        return Boolean(user.email);
+      }
+
       return (
         provider === "credentials" &&
         Boolean(user.email) &&

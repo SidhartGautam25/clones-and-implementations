@@ -57,9 +57,22 @@ export function LoginForm() {
           Sign in
         </button>
       </form>
+      <div className="flex items-center gap-3">
+        <div className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800" />
+        <span className="text-xs uppercase tracking-[0.2em] text-zinc-400">
+          or
+        </span>
+        <div className="h-px flex-1 bg-zinc-200 dark:bg-zinc-800" />
+      </div>
+      <a
+        href="/api/auth/signin?provider=keycloak&redirectTo=%2Fdashboard"
+        className="rounded-full border border-zinc-300 bg-white px-4 py-2 text-center text-sm font-medium text-zinc-900 transition-colors hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+      >
+        Sign in with Keycloak (demo)
+      </a>
       <p className="text-sm text-zinc-500">
-        After login you are redirected to <code>/dashboard</code> (protected by
-        middleware).
+        Both credentials and the mock Keycloak flow redirect to{" "}
+        <code>/dashboard</code>, which is protected by middleware.
       </p>
     </div>
   );

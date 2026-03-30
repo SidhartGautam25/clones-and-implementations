@@ -30,6 +30,15 @@ function setTransientCookie(name: string, value: string, maxAge = 900) {
   return `${name}=${value}; HttpOnly; Path=/; Max-Age=${maxAge}; SameSite=Lax`;
 }
 
+function createRedirectResponse(location: string) {
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: location,
+    },
+  });
+}
+
 export function isOAuthProvider(
   provider: OAuthProviderInstance | { type: string } | null
 ): provider is OAuthProviderInstance {
@@ -56,7 +65,7 @@ export async function createOAuthAuthorizationRequest(params: {
     codeChallengeMethod: codeChallenge ? "S256" : undefined,
   });
 
-  const response = Response.redirect(
+  const response = createRedirectResponse(
     typeof authorizationUrl === "string"
       ? authorizationUrl
       : authorizationUrl.toString()

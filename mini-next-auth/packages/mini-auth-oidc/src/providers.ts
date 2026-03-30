@@ -34,6 +34,10 @@ export interface KeycloakProviderConfig {
   mapProfileToUser?: (profile: OAuthUserProfile, tokens: OAuthTokens) => User | Promise<User>;
 }
 
+function resolveEndpoint(endpoint: string, redirectUri: string) {
+  return new URL(endpoint, redirectUri).toString();
+}
+
 export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance {
   return {
     id: config.id,
@@ -41,7 +45,9 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
     name: config.name ?? config.id,
     checks: config.checks ?? ["state", "pkce"],
     async createAuthorizationUrl(params) {
-      const url = new URL(config.authorizationEndpoint);
+      const url = new URL(
+        resolveEndpoint(config.authorizationEndpoint, params.redirectUri)
+      );
 
       url.searchParams.set("client_id", config.clientId);
       url.searchParams.set("redirect_uri", params.redirectUri);
@@ -84,7 +90,12 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
         body.set("code_verifier", params.codeVerifier);
       }
 
-      const res = await fetch(config.tokenEndpoint, {
+      const tokenEndpoint = resolveEndpoint(
+        config.tokenEndpoint,
+        params.redirectUri
+      );
+
+      const res = await fetch(tokenEndpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded",
@@ -111,11 +122,20 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
             ? Date.now() + json.expires_in * 1000
             : undefined,
         scope: typeof json.scope === "string" ? json.scope : undefined,
+        redirectUri: params.redirectUri,
         raw: json,
       };
     },
     async fetchUserProfile(tokens: OAuthTokens) {
-      const res = await fetch(config.userInfoEndpoint, {
+      const baseRedirectUri =
+        typeof tokens.redirectUri === "string"
+          ? tokens.redirectUri
+          : "http://localhost";
+      const userInfoEndpoint = resolveEndpoint(
+        config.userInfoEndpoint,
+        baseRedirectUri
+      );
+      const res = await fetch(userInfoEndpoint, {
         headers: {
           Authorization: `Bearer ${tokens.accessToken}`,
         },

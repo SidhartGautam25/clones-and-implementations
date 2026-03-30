@@ -24,6 +24,15 @@ function getProviderById(providers: Provider[], providerId: string) {
   return providers.find((provider) => provider.id === providerId) ?? null;
 }
 
+function createRedirectResponse(location: string | URL) {
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: typeof location === "string" ? location : location.toString(),
+    },
+  });
+}
+
 export function createHandlers(
   config: MiniAuthConfig,
   providers: Provider[] = []
@@ -147,7 +156,7 @@ export function createHandlers(
         if (!result.ok) {
           const redirectUrl = new URL(pages.error, req.url);
           redirectUrl.searchParams.set("error", result.error);
-          const res = Response.redirect(redirectUrl);
+          const res = createRedirectResponse(redirectUrl);
 
           for (const cookie of result.clearCookies) {
             res.headers.append("Set-Cookie", cookie);
@@ -157,7 +166,7 @@ export function createHandlers(
         }
 
         const sessionCookie = await createSessionForUser(result.user, config);
-        const res = Response.redirect(new URL(result.callbackUrl, req.url));
+        const res = createRedirectResponse(new URL(result.callbackUrl, req.url));
         res.headers.append("Set-Cookie", sessionCookie);
 
         for (const cookie of result.clearCookies) {
