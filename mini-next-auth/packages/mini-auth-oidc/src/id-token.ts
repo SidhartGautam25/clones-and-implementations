@@ -18,11 +18,19 @@ type Jwk = JsonWebKey & {
 function fromBase64Url(input: string) {
   const normalized = input.replace(/-/g, "+").replace(/_/g, "/");
   const padding = (4 - (normalized.length % 4)) % 4;
-  return Buffer.from(normalized + "=".repeat(padding), "base64");
+  const base64 = normalized + "=".repeat(padding);
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+
+  return bytes;
 }
 
 function decodeJwtPart<T>(value: string): T {
-  return JSON.parse(fromBase64Url(value).toString("utf8")) as T;
+  return JSON.parse(new TextDecoder().decode(fromBase64Url(value))) as T;
 }
 
 async function fetchJwk(jwksUri: string, kid?: string) {

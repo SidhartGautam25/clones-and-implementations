@@ -12,6 +12,7 @@ export async function GET(req: Request) {
   const callbackUrl = new URL(redirectUri);
   const code = createMockAuthorizationCode({
     provider: "keycloak",
+    nonce: url.searchParams.get("nonce") ?? undefined,
     codeChallenge: url.searchParams.get("code_challenge") ?? undefined,
     codeChallengeMethod:
       url.searchParams.get("code_challenge_method") ?? undefined,

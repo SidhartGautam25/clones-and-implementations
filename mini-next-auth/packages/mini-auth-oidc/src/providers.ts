@@ -166,12 +166,21 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
         throw new Error("Missing ID token");
       }
 
+      const baseRedirectUri =
+        typeof params.tokens.redirectUri === "string"
+          ? params.tokens.redirectUri
+          : "http://localhost";
+
       await validateIdToken({
         idToken: params.tokens.idToken,
         clientId: config.clientId,
-        issuer: config.issuer,
+        issuer: config.issuer
+          ? resolveEndpoint(config.issuer, baseRedirectUri)
+          : undefined,
         nonce: params.nonce,
-        jwksUri: config.jwksUri,
+        jwksUri: config.jwksUri
+          ? resolveEndpoint(config.jwksUri, baseRedirectUri)
+          : undefined,
       });
     },
     async mapProfileToUser(params) {

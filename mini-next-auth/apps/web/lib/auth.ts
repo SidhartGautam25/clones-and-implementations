@@ -41,7 +41,8 @@ export const { handlers, auth, signIn, signOut } = MiniAuth({
       clientId: "mini-auth-demo-client",
       id: "keycloak",
       name: "Keycloak Demo",
-      checks: ["state", "pkce"],
+      checks: ["state", "pkce", "nonce"],
+      requireIdToken: true,
       mapProfileToUser(profile) {
         return {
           id: typeof profile.sub === "string" ? profile.sub : "keycloak-demo",
