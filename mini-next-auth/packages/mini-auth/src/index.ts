@@ -1,5 +1,6 @@
 export { MiniAuth } from "./core.js";
 export { CredentialsProvider } from "./providers.js";
+export { FileAdapter } from "./adapters/file.js";
 export { MemoryAdapter } from "./adapters/memory.js";
 export * from "./oauth.js";
 export * from "./types.js";

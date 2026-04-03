@@ -282,6 +282,37 @@ async function maybeRefreshAccount(
   };
 }
 
+async function isExternalAccountActive(
+  token: AuthToken,
+  config: MiniAuthConfig,
+  origin?: string
+) {
+  const account = token.account;
+
+  if (!account?.accessToken) {
+    return true;
+  }
+
+  const provider = getOAuthProvider(config, account.provider);
+
+  if (!provider?.introspectToken) {
+    return true;
+  }
+
+  try {
+    const result = await provider.introspectToken(
+      account.accessToken,
+      origin && account.provider
+        ? `${origin}/api/auth/callback/${account.provider}`
+        : account.redirectUri
+    );
+
+    return result.active;
+  } catch {
+    return true;
+  }
+}
+
 export async function resolveSessionState(
   cookieHeader: string | null,
   config: MiniAuthConfig,
@@ -329,6 +360,16 @@ export async function resolveSessionState(
       : verifyToken(value, config.secret);
 
   if (!token) {
+    return { session: null, token: null, refreshed: false };
+  }
+
+  const externalAccountActive = await isExternalAccountActive(
+    token,
+    config,
+    origin
+  );
+
+  if (!externalAccountActive) {
     return { session: null, token: null, refreshed: false };
   }
 

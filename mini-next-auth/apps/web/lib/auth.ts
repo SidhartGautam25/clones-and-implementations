@@ -1,5 +1,5 @@
 import { headers } from "next/headers";
-import { CredentialsProvider, MemoryAdapter, MiniAuth } from "mini-auth";
+import { CredentialsProvider, FileAdapter, MiniAuth } from "mini-auth";
 import { KeycloakProvider } from "mini-auth-oidc";
 import { users } from "./users";
 
@@ -12,7 +12,9 @@ export const { handlers, auth, signIn, signOut } = MiniAuth({
     strategy: "jwt",
     maxAge: 60 * 60 * 24,
   },
-  adapter: MemoryAdapter(),
+  adapter: FileAdapter({
+    filePath: `${process.cwd()}/.data/mini-auth.json`,
+  }),
   getRequestContext: async () => {
     const headerStore = await headers();
     const host = headerStore.get("x-forwarded-host") ?? headerStore.get("host");
@@ -53,6 +55,8 @@ export const { handlers, auth, signIn, signOut } = MiniAuth({
       scope: "openid profile email offline_access",
       checks: ["state", "pkce", "nonce"],
       requireIdToken: true,
+      useRevocationEndpoint: true,
+      useIntrospectionEndpoint: true,
       mapProfileToUser(profile) {
         return {
           id: typeof profile.sub === "string" ? profile.sub : "keycloak-demo",

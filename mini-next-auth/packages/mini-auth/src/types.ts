@@ -157,6 +157,17 @@ export interface OAuthLogoutUrlParams {
   redirectUri?: string;
 }
 
+export interface OAuthRevokeTokenParams {
+  token: string;
+  tokenTypeHint?: "access_token" | "refresh_token";
+  redirectUri?: string;
+}
+
+export interface OAuthIntrospectionResult {
+  active: boolean;
+  [key: string]: unknown;
+}
+
 export interface OAuthProfileToUserParams {
   profile: OAuthUserProfile;
   tokens: OAuthTokens;
@@ -178,6 +189,11 @@ export interface OAuthProviderInstance {
   validateTokens?(params: OAuthTokenValidationParams): Awaitable<void>;
   refreshTokens?(tokens: OAuthTokens): Awaitable<OAuthTokens>;
   createLogoutUrl?(params: OAuthLogoutUrlParams): Awaitable<string | URL>;
+  revokeToken?(params: OAuthRevokeTokenParams): Awaitable<void>;
+  introspectToken?(
+    token: string,
+    redirectUri?: string
+  ): Awaitable<OAuthIntrospectionResult>;
 }
 
 export type Provider = CredentialsProviderInstance | OAuthProviderInstance;

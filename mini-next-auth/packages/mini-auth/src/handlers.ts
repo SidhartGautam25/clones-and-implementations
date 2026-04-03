@@ -136,6 +136,30 @@ export function createHandlers(
     if (account) {
       const provider = getOAuthProvider(config, account.provider);
 
+      if (provider?.revokeToken) {
+        const redirectUri = req?.url;
+
+        try {
+          await provider.revokeToken({
+            token: account.accessToken,
+            tokenTypeHint: "access_token",
+            redirectUri,
+          });
+        } catch {}
+
+        const refreshToken = account.refreshToken ?? account.refresh_token;
+
+        if (refreshToken) {
+          try {
+            await provider.revokeToken({
+              token: refreshToken,
+              tokenTypeHint: "refresh_token",
+              redirectUri,
+            });
+          } catch {}
+        }
+      }
+
       if (provider?.createLogoutUrl) {
         const resolvedUrl = await provider.createLogoutUrl({
           postLogoutRedirectUri: redirectTo ?? pages.signOut,

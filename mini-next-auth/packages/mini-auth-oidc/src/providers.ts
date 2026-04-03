@@ -18,6 +18,8 @@ export interface OIDCProviderConfig {
   issuer?: string;
   jwksUri?: string;
   endSessionEndpoint?: string;
+  revocationEndpoint?: string;
+  introspectionEndpoint?: string;
   authorizationEndpoint?: string;
   tokenEndpoint?: string;
   userInfoEndpoint?: string;
@@ -26,6 +28,8 @@ export interface OIDCProviderConfig {
   extraParams?: Record<string, string>;
   mapProfileToUser?: (profile: OAuthUserProfile, tokens: OAuthTokens) => User | Promise<User>;
   requireIdToken?: boolean;
+  useRevocationEndpoint?: boolean;
+  useIntrospectionEndpoint?: boolean;
 }
 
 export interface KeycloakProviderConfig {
@@ -40,6 +44,8 @@ export interface KeycloakProviderConfig {
   extraParams?: Record<string, string>;
   mapProfileToUser?: (profile: OAuthUserProfile, tokens: OAuthTokens) => User | Promise<User>;
   requireIdToken?: boolean;
+  useRevocationEndpoint?: boolean;
+  useIntrospectionEndpoint?: boolean;
 }
 
 function resolveEndpoint(endpoint: string, redirectUri: string) {
@@ -53,6 +59,8 @@ type OIDCDiscoveryResult = {
   userInfoEndpoint: string;
   jwksUri?: string;
   endSessionEndpoint?: string;
+  revocationEndpoint?: string;
+  introspectionEndpoint?: string;
 };
 
 const discoveryCache = new Map<string, Promise<OIDCDiscoveryResult>>();
@@ -95,6 +103,12 @@ async function discoverConfiguration(config: OIDCProviderConfig, redirectUri: st
       endSessionEndpoint: config.endSessionEndpoint
         ? resolveEndpoint(config.endSessionEndpoint, redirectUri)
         : undefined,
+      revocationEndpoint: config.revocationEndpoint
+        ? resolveEndpoint(config.revocationEndpoint, redirectUri)
+        : undefined,
+      introspectionEndpoint: config.introspectionEndpoint
+        ? resolveEndpoint(config.introspectionEndpoint, redirectUri)
+        : undefined,
     };
   }
 
@@ -126,6 +140,14 @@ async function discoverConfiguration(config: OIDCProviderConfig, redirectUri: st
         endSessionEndpoint:
           typeof json.end_session_endpoint === "string"
             ? json.end_session_endpoint
+            : undefined,
+        revocationEndpoint:
+          typeof json.revocation_endpoint === "string"
+            ? json.revocation_endpoint
+            : undefined,
+        introspectionEndpoint:
+          typeof json.introspection_endpoint === "string"
+            ? json.introspection_endpoint
             : undefined,
       };
     })
@@ -366,6 +388,72 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
 
       return url;
     },
+    async revokeToken(params) {
+      if (!config.useRevocationEndpoint) {
+        return;
+      }
+
+      const baseRedirectUri = params.redirectUri ?? "http://localhost";
+      const discovered = await discoverConfiguration(config, baseRedirectUri);
+
+      if (!discovered.revocationEndpoint) {
+        return;
+      }
+
+      const body = new URLSearchParams();
+      body.set("token", params.token);
+      body.set("client_id", config.clientId);
+
+      if (params.tokenTypeHint) {
+        body.set("token_type_hint", params.tokenTypeHint);
+      }
+
+      if (config.clientSecret) {
+        body.set("client_secret", config.clientSecret);
+      }
+
+      await fetch(discovered.revocationEndpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body,
+      });
+    },
+    async introspectToken(token, redirectUri) {
+      if (!config.useIntrospectionEndpoint) {
+        return { active: true };
+      }
+
+      const baseRedirectUri = redirectUri ?? "http://localhost";
+      const discovered = await discoverConfiguration(config, baseRedirectUri);
+
+      if (!discovered.introspectionEndpoint) {
+        return { active: true };
+      }
+
+      const body = new URLSearchParams();
+      body.set("token", token);
+      body.set("client_id", config.clientId);
+
+      if (config.clientSecret) {
+        body.set("client_secret", config.clientSecret);
+      }
+
+      const res = await fetch(discovered.introspectionEndpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body,
+      });
+
+      if (!res.ok) {
+        throw new Error(`Token introspection failed with status ${res.status}`);
+      }
+
+      return (await res.json()) as { active: boolean; [key: string]: unknown };
+    },
     async mapProfileToUser(params) {
       if (config.mapProfileToUser) {
         return config.mapProfileToUser(params.profile, params.tokens);
@@ -404,5 +492,7 @@ export function KeycloakProvider(
     extraParams: config.extraParams,
     mapProfileToUser: config.mapProfileToUser,
     requireIdToken: config.requireIdToken,
+    useRevocationEndpoint: config.useRevocationEndpoint,
+    useIntrospectionEndpoint: config.useIntrospectionEndpoint,
   });
 }
