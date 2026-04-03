@@ -1,0 +1,30 @@
+{
+  "users": {
+    "mini-keycloak-user": {
+      "id": "mini-keycloak-user",
+      "email": "keycloak-demo@test.com",
+      "role": "admin"
+    }
+  },
+  "sessions": {},
+  "accounts": {
+    "keycloak:mini-keycloak-user": {
+      "type": "oauth",
+      "provider": "keycloak",
+      "providerAccountId": "mini-keycloak-user",
+      "accessToken": "access-1775202853404-8rjpr9rtya8",
+      "refreshToken": "refresh-1775202853404-fvwt0qtni7j",
+      "idToken": "eyJhbGciOiJSUzI1NiIsImtpZCI6Im1pbmkta2V5Y2xvYWstcnMyNTYiLCJ0eXAiOiJKV1QifQ.eyJpc3MiOiJodHRwOi8vbG9jYWxob3N0OjMwMDEvYXBpL21vY2stb2lkYy9yZWFsbXMvZGVtbyIsImF1ZCI6Im1pbmktYXV0aC1kZW1vLWNsaWVudCIsImV4cCI6MTc3NTIwMzE1MywiaWF0IjoxNzc1MjAyODUzLCJub25jZSI6Ii1YTUFDSjRUMFBOeVVvY1ZVbHRBOE9hUWFXTFozNDJOIiwic3ViIjoibWluaS1rZXljbG9hay11c2VyIiwiZW1haWwiOiJrZXljbG9hay1kZW1vQHRlc3QuY29tIiwibmFtZSI6IktleWNsb2FrIERlbW8gVXNlciIsInByZWZlcnJlZF91c2VybmFtZSI6ImtleWNsb2FrLWRlbW8ifQ.BK6XdPMuBetJ9NQt_OBoSCzRhF5qxSrCd9E_VKzONrz8EMlIHrQGNOyCtE-iqa9kAf1ddQUmgpgIduLeRUpFd8yugK6VUobFeZ9_nOd6DYmipZtxjthUeoDgyZdXIPHh9SZVj2kQZo2p-Jw1duI9hc-CgZzCso4vBAiwSI7B2UNObXGAqWQeTpFQp8oX0M0DwAIQil-zafTVX-VYAANhcKRMV-5UtFb1Dtrt-at1r5afwq1Jl9O2j-5EXrk-y5EnPtVyI4EcVonL79jleZHQnZ1F5qGsoBXDHmxKM5XSBsQUrmCO7ntx9daX-nswAErKMFfd3uOnBEyQbhjpiP6N6A",
+      "tokenType": "Bearer",
+      "expiresAt": 1775203153409,
+      "scope": "openid profile email offline_access",
+      "redirectUri": "http://localhost:3001/api/auth/callback/keycloak",
+      "access_token": "access-1775202853404-8rjpr9rtya8",
+      "refresh_token": "refresh-1775202853404-fvwt0qtni7j",
+      "id_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6Im1pbmkta2V5Y2xvYWstcnMyNTYiLCJ0eXAiOiJKV1QifQ.eyJpc3MiOiJodHRwOi8vbG9jYWxob3N0OjMwMDEvYXBpL21vY2stb2lkYy9yZWFsbXMvZGVtbyIsImF1ZCI6Im1pbmktYXV0aC1kZW1vLWNsaWVudCIsImV4cCI6MTc3NTIwMzE1MywiaWF0IjoxNzc1MjAyODUzLCJub25jZSI6Ii1YTUFDSjRUMFBOeVVvY1ZVbHRBOE9hUWFXTFozNDJOIiwic3ViIjoibWluaS1rZXljbG9hay11c2VyIiwiZW1haWwiOiJrZXljbG9hay1kZW1vQHRlc3QuY29tIiwibmFtZSI6IktleWNsb2FrIERlbW8gVXNlciIsInByZWZlcnJlZF91c2VybmFtZSI6ImtleWNsb2FrLWRlbW8ifQ.BK6XdPMuBetJ9NQt_OBoSCzRhF5qxSrCd9E_VKzONrz8EMlIHrQGNOyCtE-iqa9kAf1ddQUmgpgIduLeRUpFd8yugK6VUobFeZ9_nOd6DYmipZtxjthUeoDgyZdXIPHh9SZVj2kQZo2p-Jw1duI9hc-CgZzCso4vBAiwSI7B2UNObXGAqWQeTpFQp8oX0M0DwAIQil-zafTVX-VYAANhcKRMV-5UtFb1Dtrt-at1r5afwq1Jl9O2j-5EXrk-y5EnPtVyI4EcVonL79jleZHQnZ1F5qGsoBXDHmxKM5XSBsQUrmCO7ntx9daX-nswAErKMFfd3uOnBEyQbhjpiP6N6A",
+      "token_type": "Bearer",
+      "expires_at": 1775203153,
+      "userId": "mini-keycloak-user"
+    }
+  }
+}

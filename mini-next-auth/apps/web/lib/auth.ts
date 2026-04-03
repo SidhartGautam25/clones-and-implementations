@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
-import { CredentialsProvider, FileAdapter, MiniAuth } from "mini-auth";
+import { CredentialsProvider, MiniAuth } from "mini-auth";
+import { FileAdapter } from "mini-auth/adapters";
 import { KeycloakProvider } from "mini-auth-oidc";
 import { users } from "./users";
 

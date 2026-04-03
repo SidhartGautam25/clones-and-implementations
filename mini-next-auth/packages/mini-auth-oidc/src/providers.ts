@@ -61,6 +61,10 @@ type OIDCDiscoveryResult = {
   endSessionEndpoint?: string;
   revocationEndpoint?: string;
   introspectionEndpoint?: string;
+  scopesSupported?: string[];
+  responseTypesSupported?: string[];
+  grantTypesSupported?: string[];
+  tokenEndpointAuthMethodsSupported?: string[];
 };
 
 const discoveryCache = new Map<string, Promise<OIDCDiscoveryResult>>();
@@ -81,6 +85,79 @@ function readRequiredString(
   }
 
   throw new Error(`OIDC discovery document is missing "${key}".`);
+}
+
+function readStringArray(json: Record<string, unknown>, key: string) {
+  const value = json[key];
+
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+
+  const strings = value.filter((entry): entry is string => typeof entry === "string");
+  return strings.length > 0 ? strings : undefined;
+}
+
+function normalizeOAuthError(
+  action: string,
+  status: number,
+  payload: Record<string, unknown>
+) {
+  const code =
+    typeof payload.error === "string" ? payload.error : "server_error";
+  const description =
+    typeof payload.error_description === "string"
+      ? payload.error_description
+      : typeof payload.error_summary === "string"
+        ? payload.error_summary
+        : null;
+
+  return new Error(
+    description
+      ? `${action} failed: ${code} (${description})`
+      : `${action} failed: ${code} (status ${status})`
+  );
+}
+
+function assertDiscoverySupportsCodeFlow(
+  discovery: OIDCDiscoveryResult,
+  config: OIDCProviderConfig
+) {
+  if (
+    discovery.responseTypesSupported &&
+    !discovery.responseTypesSupported.includes("code")
+  ) {
+    throw new Error("OIDC provider does not advertise authorization code flow.");
+  }
+
+  if (
+    discovery.grantTypesSupported &&
+    !discovery.grantTypesSupported.includes("authorization_code")
+  ) {
+    throw new Error(
+      "OIDC provider does not advertise the authorization_code grant."
+    );
+  }
+
+  if (
+    config.scope?.includes("offline_access") &&
+    discovery.scopesSupported &&
+    !discovery.scopesSupported.includes("offline_access")
+  ) {
+    throw new Error("OIDC provider does not advertise offline_access scope.");
+  }
+
+  if (
+    config.clientSecret &&
+    discovery.tokenEndpointAuthMethodsSupported &&
+    !discovery.tokenEndpointAuthMethodsSupported.some((method) =>
+      ["client_secret_post", "client_secret_basic"].includes(method)
+    )
+  ) {
+    throw new Error(
+      "OIDC provider does not advertise a supported client authentication method."
+    );
+  }
 }
 
 async function discoverConfiguration(config: OIDCProviderConfig, redirectUri: string) {
@@ -149,6 +226,16 @@ async function discoverConfiguration(config: OIDCProviderConfig, redirectUri: st
           typeof json.introspection_endpoint === "string"
             ? json.introspection_endpoint
             : undefined,
+        scopesSupported: readStringArray(json, "scopes_supported"),
+        responseTypesSupported: readStringArray(
+          json,
+          "response_types_supported"
+        ),
+        grantTypesSupported: readStringArray(json, "grant_types_supported"),
+        tokenEndpointAuthMethodsSupported: readStringArray(
+          json,
+          "token_endpoint_auth_methods_supported"
+        ),
       };
     })
     .catch((error) => {
@@ -168,6 +255,7 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
     checks: config.checks ?? ["state", "pkce"],
     async createAuthorizationUrl(params) {
       const discovered = await discoverConfiguration(config, params.redirectUri);
+      assertDiscoverySupportsCodeFlow(discovered, config);
       const url = new URL(discovered.authorizationEndpoint);
 
       url.searchParams.set("client_id", config.clientId);
@@ -232,7 +320,11 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
       });
 
       if (!res.ok) {
-        throw new Error(`Token exchange failed with status ${res.status}`);
+        const payload = (await res.json().catch(() => ({}))) as Record<
+          string,
+          unknown
+        >;
+        throw normalizeOAuthError("Token exchange", res.status, payload);
       }
 
       const json = (await res.json()) as Record<string, unknown>;
@@ -271,7 +363,11 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
       });
 
       if (!res.ok) {
-        throw new Error(`Failed to fetch user profile with status ${res.status}`);
+        const payload = (await res.json().catch(() => ({}))) as Record<
+          string,
+          unknown
+        >;
+        throw normalizeOAuthError("User info request", res.status, payload);
       }
 
       return (await res.json()) as OAuthUserProfile;
@@ -308,6 +404,12 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
           ? tokens.redirectUri
           : "http://localhost";
       const discovered = await discoverConfiguration(config, baseRedirectUri);
+      if (
+        discovered.grantTypesSupported &&
+        !discovered.grantTypesSupported.includes("refresh_token")
+      ) {
+        throw new Error("OIDC provider does not advertise refresh_token grant.");
+      }
       const body = new URLSearchParams();
       body.set("grant_type", "refresh_token");
       body.set("client_id", config.clientId);
@@ -326,7 +428,11 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
       });
 
       if (!res.ok) {
-        throw new Error(`Token refresh failed with status ${res.status}`);
+        const payload = (await res.json().catch(() => ({}))) as Record<
+          string,
+          unknown
+        >;
+        throw normalizeOAuthError("Token refresh", res.status, payload);
       }
 
       const json = (await res.json()) as Record<string, unknown>;
@@ -449,7 +555,11 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
       });
 
       if (!res.ok) {
-        throw new Error(`Token introspection failed with status ${res.status}`);
+        const payload = (await res.json().catch(() => ({}))) as Record<
+          string,
+          unknown
+        >;
+        throw normalizeOAuthError("Token introspection", res.status, payload);
       }
 
       return (await res.json()) as { active: boolean; [key: string]: unknown };
