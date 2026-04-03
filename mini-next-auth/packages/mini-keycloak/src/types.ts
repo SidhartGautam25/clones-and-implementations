@@ -16,6 +16,7 @@ export interface MiniKeycloakClient {
 export interface MiniKeycloakRealm {
   name: string;
   clients: MiniKeycloakClient[];
+  users?: MiniKeycloakUser[];
 }
 
 export interface MiniKeycloakConfig {
@@ -26,4 +27,5 @@ export interface MiniKeycloakConfig {
   realms?: MiniKeycloakRealm[];
   defaultUser?: MiniKeycloakUser;
   rotateRefreshToken?: boolean;
+  persistencePath?: string;
 }
