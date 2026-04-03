@@ -1,9 +1,13 @@
 import jwt from "jsonwebtoken";
 import { AuthToken } from "./types.js";
 
-export function createToken(payload: AuthToken, secret: string) {
+export function createToken(
+  payload: AuthToken,
+  secret: string,
+  maxAge = 86400
+) {
   return jwt.sign(payload, secret, {
-    expiresIn: "1d", // 1 day session
+    expiresIn: maxAge,
   });
 }
 

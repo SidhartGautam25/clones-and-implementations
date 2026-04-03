@@ -40,12 +40,14 @@ export interface AuthPages {
 export interface SessionConfig {
   strategy?: "jwt" | "database";
   maxAge?: number;
+  updateAge?: number;
 }
 
 export interface AdapterSession {
   sessionToken: string;
   userId: string;
   expires: Date;
+  updatedAt?: Date;
   [key: string]: unknown;
 }
 
@@ -102,6 +104,11 @@ export interface AuthAdapter {
   getSessionAndUser(
     sessionToken: string
   ): Awaitable<AdapterSessionAndUser | null>;
+  updateSession?(params: {
+    sessionToken: string;
+    expires: Date;
+    updatedAt: Date;
+  }): Awaitable<AdapterSession | null>;
   deleteSession(sessionToken: string): Awaitable<void>;
   linkAccount?(account: AdapterAccount): Awaitable<void>;
   unlinkAccount?(params: {

@@ -109,13 +109,29 @@ export function createHandlers(
       headers: jsonHeaders,
     });
 
-    if (state.refreshed && state.token) {
+    if (state.invalidated) {
+      res.headers.set("Set-Cookie", clearSessionCookie());
+      return res;
+    }
+
+    if ((state.refreshed || state.rotated) && state.token) {
+      const sessionStrategy =
+        config.session?.strategy ?? (config.adapter ? "database" : "jwt");
       res.headers.set(
         "Set-Cookie",
-        setSessionCookie(
-          createToken(state.token, config.secret),
-          config.session?.maxAge ?? 86400
-        )
+        sessionStrategy === "database"
+          ? setSessionCookie(
+              state.cookieValue ?? "",
+              config.session?.maxAge ?? 86400
+            )
+          : setSessionCookie(
+              createToken(
+                state.token,
+                config.secret,
+                config.session?.maxAge ?? 86400
+              ),
+              config.session?.maxAge ?? 86400
+            )
       );
     }
 
@@ -126,7 +142,14 @@ export function createHandlers(
     const cookieHeader = req?.headers.get("cookie") ?? null;
     const sessionState = req
       ? await resolveSessionState(cookieHeader, config, "server", new URL(req.url).origin)
-      : { session: null, token: null, refreshed: false };
+      : {
+          session: null,
+          token: null,
+          refreshed: false,
+          rotated: false,
+          invalidated: false,
+          cookieValue: null,
+        };
 
     await deleteStoredSession(cookieHeader, config);
 

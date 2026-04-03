@@ -6,6 +6,7 @@ type StoredSession = {
   sessionToken: string;
   userId: string;
   expires: string;
+  updatedAt?: string;
 };
 
 type StoredAccount = AdapterAccount;
@@ -118,10 +119,12 @@ export function FileAdapter(config: FileAdapterConfig): AuthAdapter {
     async createSession({ sessionToken, user, expires }) {
       const store = await readStore(config.filePath);
       store.users[user.id] = user;
+      const updatedAt = new Date().toISOString();
       store.sessions[sessionToken] = {
         sessionToken,
         userId: user.id,
         expires: expires.toISOString(),
+        updatedAt,
       };
       await writeStore(config.filePath, store);
 
@@ -129,6 +132,7 @@ export function FileAdapter(config: FileAdapterConfig): AuthAdapter {
         sessionToken,
         userId: user.id,
         expires,
+        updatedAt: new Date(updatedAt),
       };
     },
 
@@ -150,8 +154,33 @@ export function FileAdapter(config: FileAdapterConfig): AuthAdapter {
         session: {
           ...session,
           expires: new Date(session.expires),
+          updatedAt: session.updatedAt ? new Date(session.updatedAt) : undefined,
         },
         user,
+      };
+    },
+
+    async updateSession({ sessionToken, expires, updatedAt }) {
+      const store = await readStore(config.filePath);
+      const session = store.sessions[sessionToken];
+
+      if (!session) {
+        return null;
+      }
+
+      store.sessions[sessionToken] = {
+        ...session,
+        expires: expires.toISOString(),
+        updatedAt: updatedAt.toISOString(),
+      };
+
+      await writeStore(config.filePath, store);
+
+      return {
+        sessionToken,
+        userId: session.userId,
+        expires,
+        updatedAt,
       };
     },
 

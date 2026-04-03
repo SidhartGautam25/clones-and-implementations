@@ -4,6 +4,7 @@ type StoredSession = {
   sessionToken: string;
   userId: string;
   expires: Date;
+  updatedAt?: Date;
 };
 
 type StoredAccount = AdapterAccount;
@@ -68,11 +69,13 @@ export function MemoryAdapter(): AuthAdapter {
 
     async createSession({ sessionToken, user, expires }) {
       usersById.set(user.id, user);
+      const updatedAt = new Date();
 
       const session: StoredSession = {
         sessionToken,
         userId: user.id,
         expires,
+        updatedAt,
       };
 
       sessions.set(sessionToken, session);
@@ -100,6 +103,23 @@ export function MemoryAdapter(): AuthAdapter {
 
     async deleteSession(sessionToken) {
       sessions.delete(sessionToken);
+    },
+
+    async updateSession({ sessionToken, expires, updatedAt }) {
+      const session = sessions.get(sessionToken);
+
+      if (!session) {
+        return null;
+      }
+
+      const nextSession = {
+        ...session,
+        expires,
+        updatedAt,
+      };
+
+      sessions.set(sessionToken, nextSession);
+      return nextSession;
     },
 
     async linkAccount(account) {

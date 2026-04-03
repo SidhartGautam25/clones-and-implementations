@@ -22,6 +22,10 @@ export function getSessionMaxAge(config: MiniAuthConfig) {
   return config.session?.maxAge ?? 86400;
 }
 
+export function getSessionUpdateAge(config: MiniAuthConfig) {
+  return config.session?.updateAge ?? 3600;
+}
+
 export function getAuthPages(config: MiniAuthConfig) {
   return {
     signIn: config.pages?.signIn ?? "/login",
@@ -173,6 +177,7 @@ export async function createSessionForUser(
 
     const sessionToken = createSessionToken();
     const expires = new Date(Date.now() + maxAge * 1000);
+    const updatedAt = new Date();
 
     await config.adapter.createSession({
       sessionToken,
@@ -184,7 +189,7 @@ export async function createSessionForUser(
   }
 
   const tokenPayload = await buildToken(user, config, account);
-  const token = createToken(tokenPayload, config.secret);
+  const token = createToken(tokenPayload, config.secret, maxAge);
 
   return setSessionCookie(token, maxAge);
 }
@@ -308,6 +313,17 @@ async function maybeRefreshAccount(
   };
 }
 
+function shouldRotateJwtSession(token: AuthToken, config: MiniAuthConfig) {
+  const issuedAt =
+    typeof token.iat === "number" ? token.iat * 1000 : undefined;
+
+  if (!issuedAt) {
+    return false;
+  }
+
+  return Date.now() - issuedAt >= getSessionUpdateAge(config) * 1000;
+}
+
 async function isExternalAccountActive(
   token: AuthToken,
   config: MiniAuthConfig,
@@ -339,32 +355,140 @@ async function isExternalAccountActive(
   }
 }
 
+async function areUserAccountsActive(
+  userId: string,
+  config: MiniAuthConfig,
+  origin?: string
+) {
+  const accounts = await config.adapter?.getAccountsByUserId?.(userId);
+
+  if (!accounts?.length) {
+    return true;
+  }
+
+  for (const account of accounts) {
+    const provider = getOAuthProvider(config, account.provider);
+
+    if (!provider?.introspectToken) {
+      continue;
+    }
+
+    try {
+      const result = await provider.introspectToken(
+        account.accessToken,
+        origin ? `${origin}/api/auth/callback/${account.provider}` : account.redirectUri
+      );
+
+      if (!result.active) {
+        return false;
+      }
+    } catch {
+      continue;
+    }
+  }
+
+  return true;
+}
+
 export async function resolveSessionState(
   cookieHeader: string | null,
   config: MiniAuthConfig,
   mode: "server" | "edge" = "server",
   origin?: string
-): Promise<{ session: Session | null; token: AuthToken | null; refreshed: boolean }> {
+): Promise<{
+  session: Session | null;
+  token: AuthToken | null;
+  refreshed: boolean;
+  rotated: boolean;
+  invalidated: boolean;
+  cookieValue: string | null;
+}> {
   const value = getSessionFromCookie(cookieHeader);
 
   if (!value) {
-    return { session: null, token: null, refreshed: false };
+    return {
+      session: null,
+      token: null,
+      refreshed: false,
+      rotated: false,
+      invalidated: false,
+      cookieValue: null,
+    };
   }
 
   if (getSessionStrategy(config) === "database") {
     if (!config.adapter) {
-      return { session: null, token: null, refreshed: false };
+      return {
+        session: null,
+        token: null,
+        refreshed: false,
+        rotated: false,
+        invalidated: false,
+        cookieValue: null,
+      };
     }
 
     const result = await config.adapter.getSessionAndUser(value);
 
     if (!result) {
-      return { session: null, token: null, refreshed: false };
+      return {
+        session: null,
+        token: null,
+        refreshed: false,
+        rotated: false,
+        invalidated: true,
+        cookieValue: null,
+      };
     }
 
     if (result.session.expires.getTime() <= Date.now()) {
       await config.adapter.deleteSession(value);
-      return { session: null, token: null, refreshed: false };
+      return {
+        session: null,
+        token: null,
+        refreshed: false,
+        rotated: false,
+        invalidated: true,
+        cookieValue: null,
+      };
+    }
+
+    const accountsActive = await areUserAccountsActive(
+      result.user.id,
+      config,
+      origin
+    );
+
+    if (!accountsActive) {
+      await config.adapter.deleteSession(value);
+      return {
+        session: null,
+        token: null,
+        refreshed: false,
+        rotated: false,
+        invalidated: true,
+        cookieValue: null,
+      };
+    }
+
+    let rotated = false;
+    const updatedAt = result.session.updatedAt ?? result.session.expires;
+    const shouldRotate =
+      Date.now() - updatedAt.getTime() >= getSessionUpdateAge(config) * 1000;
+
+    if (shouldRotate && config.adapter.updateSession) {
+      const expires = new Date(Date.now() + getSessionMaxAge(config) * 1000);
+      const nextUpdatedAt = new Date();
+      const updatedSession = await config.adapter.updateSession({
+        sessionToken: value,
+        expires,
+        updatedAt: nextUpdatedAt,
+      });
+
+      if (updatedSession) {
+        result.session = updatedSession;
+        rotated = true;
+      }
     }
 
     const token = {
@@ -377,6 +501,9 @@ export async function resolveSessionState(
       session: await buildSession(token, config),
       token,
       refreshed: false,
+      rotated,
+      invalidated: false,
+      cookieValue: value,
     };
   }
 
@@ -386,7 +513,14 @@ export async function resolveSessionState(
       : verifyToken(value, config.secret);
 
   if (!token) {
-    return { session: null, token: null, refreshed: false };
+    return {
+      session: null,
+      token: null,
+      refreshed: false,
+      rotated: false,
+      invalidated: true,
+      cookieValue: null,
+    };
   }
 
   const externalAccountActive = await isExternalAccountActive(
@@ -396,14 +530,25 @@ export async function resolveSessionState(
   );
 
   if (!externalAccountActive) {
-    return { session: null, token: null, refreshed: false };
+    return {
+      session: null,
+      token: null,
+      refreshed: false,
+      rotated: false,
+      invalidated: true,
+      cookieValue: null,
+    };
   }
 
   const refreshedState = await maybeRefreshAccount(token, config, origin);
+  const rotated = shouldRotateJwtSession(refreshedState.token, config);
 
   return {
     session: await buildSession(refreshedState.token, config),
     token: refreshedState.token,
     refreshed: refreshedState.refreshed,
+    rotated,
+    invalidated: false,
+    cookieValue: value,
   };
 }
