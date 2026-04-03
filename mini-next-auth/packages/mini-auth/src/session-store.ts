@@ -1,7 +1,7 @@
 import { getSessionFromCookie, setSessionCookie } from "./cookie.js";
 import { createToken, verifyToken, verifyTokenEdge } from "./jwt.js";
 import {
-  AuthAccount,
+  Account,
   AuthToken,
   MiniAuthConfig,
   OAuthProviderInstance,
@@ -41,7 +41,7 @@ function createSessionToken() {
 export async function buildToken(
   user: User,
   config: MiniAuthConfig,
-  account?: AuthAccount
+  account?: Account
 ): Promise<AuthToken> {
   const defaultToken: AuthToken = {
     user: {
@@ -92,17 +92,25 @@ export async function canSignIn(
 
 export async function resolveUserFromAccount(
   user: User,
-  account: AuthAccount | undefined,
+  account: Account | undefined,
   config: MiniAuthConfig
 ) {
   if (!account || !config.adapter) {
     return user;
   }
 
-  const linkedUser = await config.adapter.getUserByAccount?.({
+  const linkedAccount = await config.adapter.getAccount?.({
     provider: account.provider,
     providerAccountId: account.providerAccountId,
   });
+
+  const linkedUser =
+    linkedAccount && config.adapter.getUser
+      ? await config.adapter.getUser(linkedAccount.userId)
+      : await config.adapter.getUserByAccount?.({
+          provider: account.provider,
+          providerAccountId: account.providerAccountId,
+        });
 
   if (linkedUser) {
     const mergedUser: User = {
@@ -128,16 +136,34 @@ export async function resolveUserFromAccount(
 export async function createSessionForUser(
   user: User,
   config: MiniAuthConfig,
-  account?: AuthAccount
+  account?: Account
 ) {
   const strategy = getSessionStrategy(config);
   const maxAge = getSessionMaxAge(config);
 
-  if (account && config.adapter?.linkAccount) {
-    await config.adapter.linkAccount({
+  if (account) {
+    const adapterAccount = {
       ...account,
       userId: user.id,
-    });
+    };
+
+    if (config.adapter?.getAccount && config.adapter.updateAccount) {
+      const existingAccount = await config.adapter.getAccount({
+        provider: account.provider,
+        providerAccountId: account.providerAccountId,
+      });
+
+      if (existingAccount) {
+        await config.adapter.updateAccount({
+          ...existingAccount,
+          ...adapterAccount,
+        });
+      } else if (config.adapter.linkAccount) {
+        await config.adapter.linkAccount(adapterAccount);
+      }
+    } else if (config.adapter?.linkAccount) {
+      await config.adapter.linkAccount(adapterAccount);
+    }
   }
 
   if (strategy === "database") {
@@ -245,7 +271,7 @@ async function maybeRefreshAccount(
     return { token, refreshed: false };
   }
 
-  const refreshedAccount: AuthAccount = {
+  const refreshedAccount: Account = {
     ...account,
     accessToken: refreshedTokens.accessToken,
     refreshToken: refreshedTokens.refreshToken ?? refreshToken,

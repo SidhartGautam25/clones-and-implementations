@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { AuthAccount, AuthAdapter, User } from "../types.js";
+import { AdapterAccount, AuthAdapter, User } from "../types.js";
 
 type StoredSession = {
   sessionToken: string;
@@ -8,9 +8,7 @@ type StoredSession = {
   expires: string;
 };
 
-type StoredAccount = AuthAccount & {
-  userId: string;
-};
+type StoredAccount = AdapterAccount;
 
 type AdapterStore = {
   users: Record<string, User>;
@@ -61,6 +59,11 @@ export function FileAdapter(config: FileAdapterConfig): AuthAdapter {
       return user;
     },
 
+    async getUser(id) {
+      const store = await readStore(config.filePath);
+      return store.users[id] ?? null;
+    },
+
     async getUserByAccount({ provider, providerAccountId }) {
       const store = await readStore(config.filePath);
       const account = store.accounts[getAccountKey(provider, providerAccountId)];
@@ -79,11 +82,37 @@ export function FileAdapter(config: FileAdapterConfig): AuthAdapter {
       );
     },
 
+    async getAccountsByUserId(userId) {
+      const store = await readStore(config.filePath);
+      return Object.values(store.accounts).filter(
+        (account) => account.userId === userId
+      );
+    },
+
     async updateUser(user) {
       const store = await readStore(config.filePath);
       store.users[user.id] = user;
       await writeStore(config.filePath, store);
       return user;
+    },
+
+    async deleteUser(id) {
+      const store = await readStore(config.filePath);
+      delete store.users[id];
+
+      for (const [key, account] of Object.entries(store.accounts)) {
+        if (account.userId === id) {
+          delete store.accounts[key];
+        }
+      }
+
+      for (const [key, session] of Object.entries(store.sessions)) {
+        if (session.userId === id) {
+          delete store.sessions[key];
+        }
+      }
+
+      await writeStore(config.filePath, store);
     },
 
     async createSession({ sessionToken, user, expires }) {
@@ -138,6 +167,20 @@ export function FileAdapter(config: FileAdapterConfig): AuthAdapter {
         getAccountKey(account.provider, account.providerAccountId)
       ] = account;
       await writeStore(config.filePath, store);
+    },
+
+    async unlinkAccount({ provider, providerAccountId }) {
+      const store = await readStore(config.filePath);
+      delete store.accounts[getAccountKey(provider, providerAccountId)];
+      await writeStore(config.filePath, store);
+    },
+
+    async updateAccount(account) {
+      const store = await readStore(config.filePath);
+      const key = getAccountKey(account.provider, account.providerAccountId);
+      store.accounts[key] = account;
+      await writeStore(config.filePath, store);
+      return account;
     },
 
     async updateAccountTokens(account) {

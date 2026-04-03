@@ -1,4 +1,4 @@
-import { AuthAccount, AuthAdapter, User } from "../types.js";
+import { AdapterAccount, AuthAdapter, User } from "../types.js";
 
 type StoredSession = {
   sessionToken: string;
@@ -6,9 +6,7 @@ type StoredSession = {
   expires: Date;
 };
 
-type StoredAccount = AuthAccount & {
-  userId: string;
-};
+type StoredAccount = AdapterAccount;
 
 export function MemoryAdapter(): AuthAdapter {
   const usersById = new Map<string, User>();
@@ -25,6 +23,10 @@ export function MemoryAdapter(): AuthAdapter {
       return user;
     },
 
+    async getUser(id) {
+      return usersById.get(id) ?? null;
+    },
+
     async getUserByAccount({ provider, providerAccountId }) {
       const account = accounts.get(getAccountKey(provider, providerAccountId));
 
@@ -35,9 +37,33 @@ export function MemoryAdapter(): AuthAdapter {
       return usersById.get(account.userId) ?? null;
     },
 
+    async getAccount({ provider, providerAccountId }) {
+      return accounts.get(getAccountKey(provider, providerAccountId)) ?? null;
+    },
+
+    async getAccountsByUserId(userId) {
+      return [...accounts.values()].filter((account) => account.userId === userId);
+    },
+
     async updateUser(user) {
       usersById.set(user.id, user);
       return user;
+    },
+
+    async deleteUser(id) {
+      usersById.delete(id);
+
+      for (const [key, account] of accounts.entries()) {
+        if (account.userId === id) {
+          accounts.delete(key);
+        }
+      }
+
+      for (const [key, session] of sessions.entries()) {
+        if (session.userId === id) {
+          sessions.delete(key);
+        }
+      }
     },
 
     async createSession({ sessionToken, user, expires }) {
@@ -81,6 +107,18 @@ export function MemoryAdapter(): AuthAdapter {
         getAccountKey(account.provider, account.providerAccountId),
         account
       );
+    },
+
+    async unlinkAccount({ provider, providerAccountId }) {
+      accounts.delete(getAccountKey(provider, providerAccountId));
+    },
+
+    async updateAccount(account) {
+      accounts.set(
+        getAccountKey(account.provider, account.providerAccountId),
+        account
+      );
+      return account;
     },
 
     async updateAccountTokens(account) {

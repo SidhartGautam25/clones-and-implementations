@@ -16,6 +16,8 @@ export interface User {
   id: string;
   email: string;
   role?: string;
+  name?: string;
+  image?: string;
 }
 
 export interface Session {
@@ -80,15 +82,18 @@ export interface AdapterAccount extends Account {
 
 export interface AuthAdapter {
   createUser?(user: User): Awaitable<User>;
+  getUser?(id: string): Awaitable<User | null>;
   getAccount?(params: {
     provider: string;
     providerAccountId: string;
   }): Awaitable<AdapterAccount | null>;
+  getAccountsByUserId?(userId: string): Awaitable<AdapterAccount[]>;
   getUserByAccount?(params: {
     provider: string;
     providerAccountId: string;
   }): Awaitable<User | null>;
   updateUser?(user: User): Awaitable<User>;
+  deleteUser?(id: string): Awaitable<void>;
   createSession(params: {
     sessionToken: string;
     user: User;
@@ -99,6 +104,11 @@ export interface AuthAdapter {
   ): Awaitable<AdapterSessionAndUser | null>;
   deleteSession(sessionToken: string): Awaitable<void>;
   linkAccount?(account: AdapterAccount): Awaitable<void>;
+  unlinkAccount?(params: {
+    provider: string;
+    providerAccountId: string;
+  }): Awaitable<void>;
+  updateAccount?(account: AdapterAccount): Awaitable<AdapterAccount>;
   updateAccountTokens?(
     account: Pick<Account, "provider" | "providerAccountId"> &
       Partial<Account>
