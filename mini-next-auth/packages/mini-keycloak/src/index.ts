@@ -3,4 +3,5 @@ export type {
   MiniKeycloakClient,
   MiniKeycloakConfig,
   MiniKeycloakRealm,
+  MiniKeycloakUser,
 } from "./types.js";

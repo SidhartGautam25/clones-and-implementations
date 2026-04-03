@@ -27,6 +27,49 @@ function randomValue(prefix: string) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+function getCookie(req: Request, name: string) {
+  const header = req.headers.get("cookie");
+
+  if (!header) {
+    return null;
+  }
+
+  const cookies = header.split(";").map((part) => part.trim());
+  const match = cookies.find((part) => part.startsWith(`${name}=`));
+
+  return match ? decodeURIComponent(match.slice(name.length + 1)) : null;
+}
+
+function createCookie(
+  name: string,
+  value: string,
+  options: {
+    maxAge?: number;
+    path?: string;
+    httpOnly?: boolean;
+    sameSite?: "Lax" | "Strict" | "None";
+  } = {}
+) {
+  const parts = [`${name}=${encodeURIComponent(value)}`];
+
+  parts.push(`Path=${options.path ?? "/"}`);
+  parts.push(`SameSite=${options.sameSite ?? "Lax"}`);
+
+  if (options.maxAge !== undefined) {
+    parts.push(`Max-Age=${options.maxAge}`);
+  }
+
+  if (options.httpOnly !== false) {
+    parts.push("HttpOnly");
+  }
+
+  return parts.join("; ");
+}
+
+function clearCookie(name: string, path = "/") {
+  return createCookie(name, "", { maxAge: 0, path });
+}
+
 function base64UrlEncode(bytes: Uint8Array) {
   const base64 = btoa(String.fromCharCode(...bytes));
   return base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
@@ -273,6 +316,26 @@ function getIssuerBasePath(config: MiniKeycloakConfig) {
   return config.issuerPath ?? "/api/mock-oidc";
 }
 
+function getIssuerUiBasePath(config: MiniKeycloakConfig) {
+  return getIssuerBasePath(config).replace(/^\/api/, "") || "/mock-oidc";
+}
+
+function getRealmLoginPath(config: MiniKeycloakConfig, realmName: string) {
+  return `${getIssuerUiBasePath(config).replace(/\/$/, "")}/realms/${realmName}/login`;
+}
+
+function getRealmLoginActionPath(config: MiniKeycloakConfig, realmName: string) {
+  return `${getIssuerBasePath(config).replace(/\/$/, "")}/realms/${realmName}/login`;
+}
+
+function getRealmSessionCookieName(realmName: string) {
+  return `mini-keycloak.session.${realmName}`;
+}
+
+function getRealmTransactionCookieName(realmName: string) {
+  return `mini-keycloak.tx.${realmName}`;
+}
+
 function buildIssuer(
   origin: string,
   config: MiniKeycloakConfig,
@@ -325,12 +388,201 @@ function matchesAllowedUri(uri: string, allowedUris?: string[]) {
   return allowedUris.includes(uri);
 }
 
+type AuthorizationTransaction = {
+  clientId: string;
+  redirectUri: string;
+  state: string | null;
+  scope: string;
+  nonce: string | null;
+  codeChallenge: string | null;
+  codeChallengeMethod: string | null;
+  prompt: string | null;
+};
+
+function encodeTransaction(transaction: AuthorizationTransaction) {
+  return btoa(JSON.stringify(transaction));
+}
+
+function decodeTransaction(value: string | null) {
+  if (!value) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(atob(value)) as AuthorizationTransaction;
+  } catch {
+    return null;
+  }
+}
+
+function createAuthorizeCode(params: {
+  store: Awaited<ReturnType<ReturnType<typeof createMiniKeycloakStore>["read"]>>;
+  realmName: string;
+  clientId: string;
+  redirectUri: string;
+  userSub: string;
+  scope: string;
+  nonce?: string;
+  codeChallenge?: string;
+  codeChallengeMethod?: string;
+}) {
+  const code = randomValue("code");
+  const authTime = Math.floor(Date.now() / 1000);
+  const sessionState = randomValue("sid");
+
+  params.store.authorizationCodes[code] = {
+    clientId: params.clientId,
+    redirectUri: params.redirectUri,
+    scope: params.scope,
+    realmName: params.realmName,
+    userSub: params.userSub,
+    expiresAt: Math.floor(Date.now() / 1000) + 600,
+    authTime,
+    sessionState,
+    nonce: params.nonce,
+    codeChallenge: params.codeChallenge,
+    codeChallengeMethod: params.codeChallengeMethod,
+  } satisfies AuthorizationRecord;
+
+  return code;
+}
+
 export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
   const defaultClientId = config.clientId ?? "mini-auth-demo-client";
   const storeAccess = createMiniKeycloakStore(config);
   const rotateRefreshToken = config.rotateRefreshToken ?? true;
 
   return {
+    async getLoginPageData(realmName?: string) {
+      const store = await storeAccess.read();
+      const realm =
+        store.realms.find((entry) => entry.name === realmName) ??
+        store.realms[0] ??
+        null;
+
+      if (!realm) {
+        return null;
+      }
+
+      return {
+        realm: realm.name,
+        users: (realm.users ?? []).map((user) => ({
+          sub: user.sub,
+          email: user.email,
+          name: user.name,
+          preferredUsername: user.preferredUsername,
+        })),
+        clients: realm.clients.map((client) => ({
+          clientId: client.clientId,
+          public: client.public ?? false,
+          tokenEndpointAuthMethod: getClientAuthMethod(client),
+        })),
+      };
+    },
+
+    async getAdminSnapshot() {
+      const store = await storeAccess.read();
+
+      return {
+        realms: store.realms.map((realm) => ({
+          name: realm.name,
+          userCount: realm.users?.length ?? 0,
+          clientCount: realm.clients.length,
+          users: (realm.users ?? []).map((user) => ({
+            sub: user.sub,
+            email: user.email,
+            name: user.name,
+            preferredUsername: user.preferredUsername,
+          })),
+          clients: realm.clients.map((client) => ({
+            clientId: client.clientId,
+            public: client.public ?? false,
+            tokenEndpointAuthMethod: getClientAuthMethod(client),
+            redirectUris: client.redirectUris ?? [],
+            postLogoutRedirectUris: client.postLogoutRedirectUris ?? [],
+          })),
+        })),
+        tokenCounts: {
+          authorizationCodes: Object.keys(store.authorizationCodes).length,
+          accessTokens: Object.keys(store.accessTokens).length,
+          refreshTokens: Object.keys(store.refreshTokens).length,
+        },
+      };
+    },
+
+    async login(req: Request) {
+      const url = new URL(req.url);
+      const store = await storeAccess.read();
+      const realm = getRealmForRequest(req, config, store.realms);
+
+      if (!realm) {
+        return new Response("Invalid realm", { status: 400 });
+      }
+
+      const form = new URLSearchParams(await req.text());
+      const username = form.get("username");
+      const password = form.get("password");
+      const transactionCookieName = getRealmTransactionCookieName(realm.name);
+      const transaction = decodeTransaction(getCookie(req, transactionCookieName));
+
+      if (!transaction) {
+        return Response.redirect(
+          new URL(getRealmLoginPath(config, realm.name), url.origin)
+        );
+      }
+
+      const user =
+        (realm.users ?? []).find(
+          (entry) =>
+            entry.preferredUsername === username ||
+            entry.email === username ||
+            entry.sub === username
+        ) ?? null;
+
+      if (!user || (user.password && user.password !== password)) {
+        const redirectUrl = new URL(getRealmLoginPath(config, realm.name), url.origin);
+        redirectUrl.searchParams.set("error", "Invalid username or password");
+        return Response.redirect(redirectUrl);
+      }
+
+      const code = createAuthorizeCode({
+        store,
+        clientId: transaction.clientId,
+        realmName: realm.name,
+        redirectUri: transaction.redirectUri,
+        userSub: user.sub,
+        scope: transaction.scope,
+        nonce: transaction.nonce ?? undefined,
+        codeChallenge: transaction.codeChallenge ?? undefined,
+        codeChallengeMethod: transaction.codeChallengeMethod ?? undefined,
+      });
+      await storeAccess.write(store);
+
+      const callbackUrl = new URL(transaction.redirectUri);
+      callbackUrl.searchParams.set("code", code);
+
+      if (transaction.state) {
+        callbackUrl.searchParams.set("state", transaction.state);
+      }
+
+      const response = Response.redirect(callbackUrl);
+      response.headers.append(
+        "Set-Cookie",
+        createCookie(getRealmSessionCookieName(realm.name), user.sub, {
+          maxAge: 60 * 60 * 8,
+          path: `${getIssuerBasePath(config).replace(/\/$/, "")}/realms/${realm.name}`,
+        })
+      );
+      response.headers.append(
+        "Set-Cookie",
+        clearCookie(
+          transactionCookieName,
+          `${getIssuerBasePath(config).replace(/\/$/, "")}/realms/${realm.name}`
+        )
+      );
+      return response;
+    },
+
     async authorize(req: Request) {
       const url = new URL(req.url);
       const store = await storeAccess.read();
@@ -371,7 +623,11 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
         return new Response("Unsupported prompt", { status: 400 });
       }
 
-      const user = getUserFromRealm(realm);
+      const sessionCookieName = getRealmSessionCookieName(realm.name);
+      const sessionUserSub = getCookie(req, sessionCookieName);
+      const user = sessionUserSub
+        ? getUserFromRealm(realm, sessionUserSub)
+        : null;
 
       if (!user) {
         if (prompt === "none") {
@@ -385,26 +641,44 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
           return Response.redirect(errorUrl);
         }
 
-        return new Response("No users configured for realm", { status: 400 });
+        const loginUrl = new URL(
+          getRealmLoginPath(config, realm.name),
+          new URL(req.url).origin
+        );
+        const transactionCookieName = getRealmTransactionCookieName(realm.name);
+        const transaction = encodeTransaction({
+          clientId: client.clientId,
+          redirectUri,
+          state,
+          scope,
+          nonce: url.searchParams.get("nonce"),
+          codeChallenge: url.searchParams.get("code_challenge"),
+          codeChallengeMethod: url.searchParams.get("code_challenge_method"),
+          prompt,
+        });
+        const response = Response.redirect(loginUrl);
+        response.headers.append(
+          "Set-Cookie",
+          createCookie(transactionCookieName, transaction, {
+            maxAge: 600,
+            path: `${getIssuerBasePath(config).replace(/\/$/, "")}/realms/${realm.name}`,
+          })
+        );
+        return response;
       }
 
-      const code = randomValue("code");
-      const authTime = Math.floor(Date.now() / 1000);
-      const sessionState = randomValue("sid");
-      store.authorizationCodes[code] = {
+      const code = createAuthorizeCode({
+        store,
         clientId: client.clientId,
-        redirectUri,
-        scope,
         realmName: realm.name,
+        redirectUri,
         userSub: user.sub,
-        expiresAt: Math.floor(Date.now() / 1000) + 600,
-        authTime,
-        sessionState,
+        scope,
         nonce: url.searchParams.get("nonce") ?? undefined,
         codeChallenge: url.searchParams.get("code_challenge") ?? undefined,
         codeChallengeMethod:
           url.searchParams.get("code_challenge_method") ?? undefined,
-      } satisfies AuthorizationRecord;
+      });
       await storeAccess.write(store);
 
       const callbackUrl = new URL(redirectUri);
@@ -672,8 +946,17 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
         await storeAccess.write(store);
       }
 
+      const sessionCookie = clearCookie(
+        getRealmSessionCookieName(realm.name),
+        `${getIssuerBasePath(config).replace(/\/$/, "")}/realms/${realm.name}`
+      );
+
       if (!postLogoutRedirectUri) {
-        return new Response("Logged out");
+        return new Response("Logged out", {
+          headers: {
+            "Set-Cookie": sessionCookie,
+          },
+        });
       }
 
       const redirectUrl = new URL(postLogoutRedirectUri);
@@ -682,7 +965,9 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
         redirectUrl.searchParams.set("state", state);
       }
 
-      return Response.redirect(redirectUrl);
+      const response = Response.redirect(redirectUrl);
+      response.headers.append("Set-Cookie", sessionCookie);
+      return response;
     },
 
     async revoke(req: Request) {

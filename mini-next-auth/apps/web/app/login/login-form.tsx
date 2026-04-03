@@ -74,6 +74,12 @@ export function LoginForm() {
         Both credentials and the mock Keycloak flow redirect to{" "}
         <code>/dashboard</code>, which is protected by middleware.
       </p>
+      <a
+        href="/mock-oidc/admin"
+        className="text-sm font-medium text-zinc-700 underline underline-offset-4"
+      >
+        Inspect the mini-keycloak admin view
+      </a>
     </div>
   );
 }

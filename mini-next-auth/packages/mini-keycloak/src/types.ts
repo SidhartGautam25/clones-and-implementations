@@ -3,6 +3,7 @@ export interface MiniKeycloakUser {
   email: string;
   name: string;
   preferredUsername: string;
+  password?: string;
 }
 
 export interface MiniKeycloakClient {

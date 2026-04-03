@@ -7,6 +7,22 @@ export const miniKeycloak = createMiniKeycloak({
   realms: [
     {
       name: "demo",
+      users: [
+        {
+          sub: "navneet-keycloak",
+          email: "navneet@test.com",
+          name: "Navneet Demo",
+          preferredUsername: "navneet",
+          password: "123456",
+        },
+        {
+          sub: "sidharth-keycloak",
+          email: "sidharth@test.com",
+          name: "Sidharth Demo",
+          preferredUsername: "sidharth",
+          password: "123456",
+        },
+      ],
       clients: [
         {
           clientId: "mini-auth-demo-client",
