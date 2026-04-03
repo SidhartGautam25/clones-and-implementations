@@ -25,7 +25,7 @@ export interface Session {
 
 export interface AuthToken {
   user: User;
-  account?: AuthAccount;
+  account?: Account;
   [key: string]: unknown;
 }
 
@@ -52,8 +52,38 @@ export interface AdapterSessionAndUser {
   user: User;
 }
 
+export interface Account {
+  type?: "oauth" | "oidc" | "credentials";
+  provider: string;
+  providerAccountId: string;
+  accessToken: string;
+  refreshToken?: string;
+  idToken?: string;
+  tokenType?: string;
+  expiresAt?: number;
+  scope?: string;
+  redirectUri?: string;
+  access_token?: string;
+  refresh_token?: string;
+  id_token?: string;
+  token_type?: string;
+  expires_at?: number;
+  session_state?: string;
+  [key: string]: unknown;
+}
+
+export type AuthAccount = Account;
+
+export interface AdapterAccount extends Account {
+  userId: string;
+}
+
 export interface AuthAdapter {
   createUser?(user: User): Awaitable<User>;
+  getAccount?(params: {
+    provider: string;
+    providerAccountId: string;
+  }): Awaitable<AdapterAccount | null>;
   getUserByAccount?(params: {
     provider: string;
     providerAccountId: string;
@@ -68,10 +98,10 @@ export interface AuthAdapter {
     sessionToken: string
   ): Awaitable<AdapterSessionAndUser | null>;
   deleteSession(sessionToken: string): Awaitable<void>;
-  linkAccount?(account: AuthAccount & { userId: string }): Awaitable<void>;
+  linkAccount?(account: AdapterAccount): Awaitable<void>;
   updateAccountTokens?(
-    account: Pick<AuthAccount, "provider" | "providerAccountId"> &
-      Partial<AuthAccount>
+    account: Pick<Account, "provider" | "providerAccountId"> &
+      Partial<Account>
   ): Awaitable<void>;
 }
 
@@ -108,26 +138,6 @@ export interface OAuthTokens {
   tokenType?: string;
   expiresAt?: number;
   scope?: string;
-  [key: string]: unknown;
-}
-
-export interface AuthAccount {
-  type?: "oauth" | "oidc" | "credentials";
-  provider: string;
-  providerAccountId: string;
-  accessToken: string;
-  refreshToken?: string;
-  idToken?: string;
-  tokenType?: string;
-  expiresAt?: number;
-  scope?: string;
-  redirectUri?: string;
-  access_token?: string;
-  refresh_token?: string;
-  id_token?: string;
-  token_type?: string;
-  expires_at?: number;
-  session_state?: string;
   [key: string]: unknown;
 }
 
@@ -201,7 +211,7 @@ export type Provider = CredentialsProviderInstance | OAuthProviderInstance;
 export interface JWTCallbackParams {
   token: AuthToken;
   user?: User;
-  account?: AuthAccount;
+  account?: Account;
 }
 
 export interface SessionCallbackParams {

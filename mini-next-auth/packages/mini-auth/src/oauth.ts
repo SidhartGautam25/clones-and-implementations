@@ -1,6 +1,6 @@
 import { clearCookie, getCookie } from "./cookie.js";
 import {
-  AuthAccount,
+  Account,
   OAuthCheck,
   OAuthProviderInstance,
   OAuthTokens,
@@ -223,9 +223,9 @@ function buildAccount(
   providerId: string,
   profile: Record<string, unknown>,
   tokens: OAuthTokens
-): AuthAccount {
+): Account {
   return {
-    type: "oauth",
+    type: "oidc",
     provider: providerId,
     providerAccountId:
       typeof profile.sub === "string"

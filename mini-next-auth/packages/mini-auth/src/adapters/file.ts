@@ -72,6 +72,13 @@ export function FileAdapter(config: FileAdapterConfig): AuthAdapter {
       return store.users[account.userId] ?? null;
     },
 
+    async getAccount({ provider, providerAccountId }) {
+      const store = await readStore(config.filePath);
+      return (
+        store.accounts[getAccountKey(provider, providerAccountId)] ?? null
+      );
+    },
+
     async updateUser(user) {
       const store = await readStore(config.filePath);
       store.users[user.id] = user;

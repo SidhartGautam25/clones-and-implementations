@@ -69,6 +69,8 @@ type OIDCDiscoveryResult = {
 
 const discoveryCache = new Map<string, Promise<OIDCDiscoveryResult>>();
 
+type OAuthErrorPayload = Record<string, unknown>;
+
 function readRequiredString(
   json: Record<string, unknown>,
   key: string,
@@ -101,7 +103,7 @@ function readStringArray(json: Record<string, unknown>, key: string) {
 function normalizeOAuthError(
   action: string,
   status: number,
-  payload: Record<string, unknown>
+  payload: OAuthErrorPayload
 ) {
   const code =
     typeof payload.error === "string" ? payload.error : "server_error";
@@ -117,6 +119,89 @@ function normalizeOAuthError(
       ? `${action} failed: ${code} (${description})`
       : `${action} failed: ${code} (status ${status})`
   );
+}
+
+function getPreferredTokenAuthMethod(
+  discovery: OIDCDiscoveryResult,
+  hasClientSecret: boolean
+) {
+  const supported = discovery.tokenEndpointAuthMethodsSupported;
+
+  if (!hasClientSecret) {
+    return "none";
+  }
+
+  if (!supported?.length) {
+    return "client_secret_post";
+  }
+
+  if (supported.includes("client_secret_basic")) {
+    return "client_secret_basic";
+  }
+
+  if (supported.includes("client_secret_post")) {
+    return "client_secret_post";
+  }
+
+  throw new Error(
+    "OIDC provider does not advertise a supported client authentication method."
+  );
+}
+
+function createTokenRequestInit(params: {
+  body: URLSearchParams;
+  clientId: string;
+  clientSecret?: string;
+  discovery: OIDCDiscoveryResult;
+}) {
+  const method = getPreferredTokenAuthMethod(
+    params.discovery,
+    Boolean(params.clientSecret)
+  );
+  const headers: Record<string, string> = {
+    "Content-Type": "application/x-www-form-urlencoded",
+  };
+
+  if (method === "client_secret_basic" && params.clientSecret) {
+    const basic = btoa(`${params.clientId}:${params.clientSecret}`);
+    headers.Authorization = `Basic ${basic}`;
+  } else {
+    params.body.set("client_id", params.clientId);
+
+    if (method === "client_secret_post" && params.clientSecret) {
+      params.body.set("client_secret", params.clientSecret);
+    }
+  }
+
+  return {
+    method: "POST" as const,
+    headers,
+    body: params.body,
+  };
+}
+
+function getRequiredAccessToken(json: OAuthErrorPayload) {
+  const accessToken = json.access_token;
+
+  if (typeof accessToken !== "string" || accessToken.length === 0) {
+    throw new Error("Token response is missing a valid access_token.");
+  }
+
+  return accessToken;
+}
+
+function getSubFromJwt(idToken: string) {
+  const payload = idToken.split(".")[1];
+
+  if (!payload) {
+    return undefined;
+  }
+
+  const normalized = payload.replace(/-/g, "+").replace(/_/g, "/");
+  const padding = "=".repeat((4 - (normalized.length % 4)) % 4);
+  const decoded = JSON.parse(atob(normalized + padding)) as Record<string, unknown>;
+
+  return typeof decoded.sub === "string" ? decoded.sub : undefined;
 }
 
 function assertDiscoverySupportsCodeFlow(
@@ -294,29 +379,26 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
     async exchangeCodeForTokens(params: OAuthTokenRequestParams) {
       const body = new URLSearchParams();
       body.set("grant_type", "authorization_code");
-      body.set("client_id", config.clientId);
       body.set("code", params.code);
       body.set("redirect_uri", params.redirectUri);
-
-      if (config.clientSecret) {
-        body.set("client_secret", config.clientSecret);
-      }
 
       if (params.codeVerifier) {
         body.set("code_verifier", params.codeVerifier);
       }
 
+      const discovered = await discoverConfiguration(config, params.redirectUri);
       const tokenEndpoint = resolveEndpoint(
-        (await discoverConfiguration(config, params.redirectUri)).tokenEndpoint,
+        discovered.tokenEndpoint,
         params.redirectUri
       );
 
       const res = await fetch(tokenEndpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body,
+        ...createTokenRequestInit({
+          body,
+          clientId: config.clientId,
+          clientSecret: config.clientSecret,
+          discovery: discovered,
+        }),
       });
 
       if (!res.ok) {
@@ -330,8 +412,7 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
       const json = (await res.json()) as Record<string, unknown>;
 
       return {
-        accessToken:
-          typeof json.access_token === "string" ? json.access_token : "",
+        accessToken: getRequiredAccessToken(json),
         refreshToken:
           typeof json.refresh_token === "string" ? json.refresh_token : undefined,
         idToken: typeof json.id_token === "string" ? json.id_token : undefined,
@@ -370,7 +451,21 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
         throw normalizeOAuthError("User info request", res.status, payload);
       }
 
-      return (await res.json()) as OAuthUserProfile;
+      const profile = (await res.json()) as OAuthUserProfile;
+      const subjectFromProfile =
+        typeof profile.sub === "string" ? profile.sub : undefined;
+      const subjectFromToken =
+        typeof tokens.idToken === "string" ? getSubFromJwt(tokens.idToken) : undefined;
+
+      if (
+        subjectFromProfile &&
+        subjectFromToken &&
+        subjectFromProfile !== subjectFromToken
+      ) {
+        throw new Error("User info subject does not match ID token subject.");
+      }
+
+      return profile;
     },
     async validateTokens(params: OAuthTokenValidationParams) {
       if (!config.requireIdToken && !params.tokens.idToken) {
@@ -412,19 +507,15 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
       }
       const body = new URLSearchParams();
       body.set("grant_type", "refresh_token");
-      body.set("client_id", config.clientId);
       body.set("refresh_token", tokens.refreshToken);
 
-      if (config.clientSecret) {
-        body.set("client_secret", config.clientSecret);
-      }
-
       const res = await fetch(discovered.tokenEndpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body,
+        ...createTokenRequestInit({
+          body,
+          clientId: config.clientId,
+          clientSecret: config.clientSecret,
+          discovery: discovered,
+        }),
       });
 
       if (!res.ok) {
@@ -441,7 +532,10 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
         accessToken:
           typeof json.access_token === "string"
             ? json.access_token
-            : tokens.accessToken,
+            : getRequiredAccessToken({
+                ...json,
+                access_token: tokens.accessToken,
+              }),
         refreshToken:
           typeof json.refresh_token === "string"
             ? json.refresh_token
@@ -508,22 +602,18 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
 
       const body = new URLSearchParams();
       body.set("token", params.token);
-      body.set("client_id", config.clientId);
 
       if (params.tokenTypeHint) {
         body.set("token_type_hint", params.tokenTypeHint);
       }
 
-      if (config.clientSecret) {
-        body.set("client_secret", config.clientSecret);
-      }
-
       await fetch(discovered.revocationEndpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body,
+        ...createTokenRequestInit({
+          body,
+          clientId: config.clientId,
+          clientSecret: config.clientSecret,
+          discovery: discovered,
+        }),
       });
     },
     async introspectToken(token, redirectUri) {
@@ -540,18 +630,14 @@ export function OIDCProvider(config: OIDCProviderConfig): OAuthProviderInstance 
 
       const body = new URLSearchParams();
       body.set("token", token);
-      body.set("client_id", config.clientId);
-
-      if (config.clientSecret) {
-        body.set("client_secret", config.clientSecret);
-      }
 
       const res = await fetch(discovered.introspectionEndpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body,
+        ...createTokenRequestInit({
+          body,
+          clientId: config.clientId,
+          clientSecret: config.clientSecret,
+          discovery: discovered,
+        }),
       });
 
       if (!res.ok) {
