@@ -13,6 +13,8 @@ export type AuthorizationRecord = {
   realmName: string;
   userSub: string;
   expiresAt: number;
+  authTime: number;
+  sessionState: string;
   nonce?: string;
   codeChallenge?: string;
   codeChallengeMethod?: string;
@@ -24,12 +26,15 @@ export type TokenRecord = {
   clientId: string;
   scope: string;
   expiresAt: number;
+  sessionState: string;
 };
 
 export type RefreshTokenRecord = {
   userSub: string;
   realmName: string;
   clientId: string;
+  authTime: number;
+  sessionState: string;
   nonce?: string;
   scope: string;
 };
