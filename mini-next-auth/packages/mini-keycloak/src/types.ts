@@ -13,6 +13,9 @@ export interface MiniKeycloakClient {
   postLogoutRedirectUris?: string[];
   public?: boolean;
   tokenEndpointAuthMethod?: "none" | "client_secret_post" | "client_secret_basic";
+  requirePkce?: boolean;
+  requireNonce?: boolean;
+  allowedScopes?: string[];
 }
 
 export interface MiniKeycloakRealm {

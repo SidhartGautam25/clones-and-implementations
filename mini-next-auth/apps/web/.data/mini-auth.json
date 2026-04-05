@@ -4,6 +4,11 @@
       "id": "mini-keycloak-user",
       "email": "keycloak-demo@test.com",
       "role": "admin"
+    },
+    "navneet-keycloak": {
+      "id": "navneet-keycloak",
+      "email": "navneet@test.com",
+      "role": "admin"
     }
   },
   "sessions": {},
@@ -25,6 +30,24 @@
       "token_type": "Bearer",
       "expires_at": 1775206563,
       "userId": "mini-keycloak-user"
+    },
+    "keycloak:navneet-keycloak": {
+      "type": "oidc",
+      "provider": "keycloak",
+      "providerAccountId": "navneet-keycloak",
+      "accessToken": "access-1775378511812-2kco05jw93v",
+      "refreshToken": "refresh-1775378511812-k2nmyrtss7h",
+      "idToken": "eyJhbGciOiJSUzI1NiIsImtpZCI6Im1pbmkta2V5Y2xvYWstcnMyNTYiLCJ0eXAiOiJKV1QifQ.eyJpc3MiOiJodHRwOi8vbG9jYWxob3N0OjgwODAvcmVhbG1zL2RlbW8iLCJhdWQiOiJtaW5pLWF1dGgtZGVtby1jbGllbnQiLCJleHAiOjE3NzUzNzg4MTEsImlhdCI6MTc3NTM3ODUxMSwiYXV0aF90aW1lIjoxNzc1Mzc4NTExLCJzaWQiOiJzaWQtMTc3NTM3ODUxMTc3NC1vOHhnM3VkZDQyYyIsIm5vbmNlIjoicXZRTHplTElLa0RDUEEycFl1SzhuTzNqa0FuWHdWeUoiLCJzdWIiOiJuYXZuZWV0LWtleWNsb2FrIiwiZW1haWwiOiJuYXZuZWV0QHRlc3QuY29tIiwibmFtZSI6Ik5hdm5lZXQgRGVtbyIsInByZWZlcnJlZF91c2VybmFtZSI6Im5hdm5lZXQifQ.hFFpyabtxNY0q2x5Bhsy80tXrl7div4KxOBrMYO6no45GkNH626gX-OuATBns4UF5If7xEqy9-JAFfrAo0OBgkWjpocVjJ7pBFinUnHF6FkipQhX5zmJXLS_xdtcuFkSHGpGDkWGV7DUF-7oRgCOT5EiuGo9epUkLqna8Gh4ivJiI4PkcJ_iuqqBhArm9FLA-G5_D5JWsFSPGD1NbZve1Cxlqlvios3mONDoGIVevUYyO4dHaH162GWlGOuO5kRSWu16Hx_t7WRzI-o9i4btSFgeC3r1KkH-bFc6sm1eBj8gcckXZuzEoZqXFXOeU9mtm8gt8Wi5iFleLBg1KQ3nxA",
+      "tokenType": "Bearer",
+      "expiresAt": 1775378811816,
+      "scope": "openid profile email offline_access",
+      "redirectUri": "http://localhost:3000/api/auth/callback/keycloak",
+      "access_token": "access-1775378511812-2kco05jw93v",
+      "refresh_token": "refresh-1775378511812-k2nmyrtss7h",
+      "id_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6Im1pbmkta2V5Y2xvYWstcnMyNTYiLCJ0eXAiOiJKV1QifQ.eyJpc3MiOiJodHRwOi8vbG9jYWxob3N0OjgwODAvcmVhbG1zL2RlbW8iLCJhdWQiOiJtaW5pLWF1dGgtZGVtby1jbGllbnQiLCJleHAiOjE3NzUzNzg4MTEsImlhdCI6MTc3NTM3ODUxMSwiYXV0aF90aW1lIjoxNzc1Mzc4NTExLCJzaWQiOiJzaWQtMTc3NTM3ODUxMTc3NC1vOHhnM3VkZDQyYyIsIm5vbmNlIjoicXZRTHplTElLa0RDUEEycFl1SzhuTzNqa0FuWHdWeUoiLCJzdWIiOiJuYXZuZWV0LWtleWNsb2FrIiwiZW1haWwiOiJuYXZuZWV0QHRlc3QuY29tIiwibmFtZSI6Ik5hdm5lZXQgRGVtbyIsInByZWZlcnJlZF91c2VybmFtZSI6Im5hdm5lZXQifQ.hFFpyabtxNY0q2x5Bhsy80tXrl7div4KxOBrMYO6no45GkNH626gX-OuATBns4UF5If7xEqy9-JAFfrAo0OBgkWjpocVjJ7pBFinUnHF6FkipQhX5zmJXLS_xdtcuFkSHGpGDkWGV7DUF-7oRgCOT5EiuGo9epUkLqna8Gh4ivJiI4PkcJ_iuqqBhArm9FLA-G5_D5JWsFSPGD1NbZve1Cxlqlvios3mONDoGIVevUYyO4dHaH162GWlGOuO5kRSWu16Hx_t7WRzI-o9i4btSFgeC3r1KkH-bFc6sm1eBj8gcckXZuzEoZqXFXOeU9mtm8gt8Wi5iFleLBg1KQ3nxA",
+      "token_type": "Bearer",
+      "expires_at": 1775378811,
+      "userId": "navneet-keycloak"
     }
   }
 }

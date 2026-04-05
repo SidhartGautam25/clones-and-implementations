@@ -70,6 +70,19 @@ function clearCookie(name: string, path = "/") {
   return createCookie(name, "", { maxAge: 0, path });
 }
 
+function createRedirectResponse(
+  location: URL | string,
+  headers: HeadersInit = {}
+) {
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: location.toString(),
+      ...headers,
+    },
+  });
+}
+
 function escapeHtml(value: string) {
   return value
     .replace(/&/g, "&amp;")
@@ -343,6 +356,10 @@ function getRealmLoginActionPath(config: MiniKeycloakConfig, realmName: string) 
   return `${getIssuerBasePath(config)}/realms/${realmName}/login`;
 }
 
+function getAdminPath(config: MiniKeycloakConfig) {
+  return `${getIssuerUiBasePath(config)}/admin` || "/admin";
+}
+
 function getRealmSessionCookieName(realmName: string) {
   return `mini-keycloak.session.${realmName}`;
 }
@@ -399,7 +416,34 @@ function matchesAllowedUri(uri: string, allowedUris?: string[]) {
     return true;
   }
 
-  return allowedUris.includes(uri);
+  return allowedUris.some((allowedUri) => {
+    if (allowedUri === uri) {
+      return true;
+    }
+
+    if (!allowedUri.includes("*")) {
+      return false;
+    }
+
+    const pattern = allowedUri
+      .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
+      .replace(/\*/g, ".*");
+
+    return new RegExp(`^${pattern}$`).test(uri);
+  });
+}
+
+function areScopesAllowed(requestedScope: string, allowedScopes?: string[]) {
+  if (!allowedScopes?.length) {
+    return true;
+  }
+
+  const requested = requestedScope
+    .split(/\s+/)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+  return requested.every((scope) => allowedScopes.includes(scope));
 }
 
 type AuthorizationTransaction = {
@@ -500,6 +544,8 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
             <div class="card">
               <div class="title">${escapeHtml(client.clientId)}</div>
               <div class="muted">${client.public ? "Public" : "Confidential"} · ${escapeHtml(client.tokenEndpointAuthMethod)}</div>
+              <div class="tiny">PKCE: ${client.requirePkce ? "required" : "optional"} · Nonce: ${client.requireNonce ? "required" : "optional"}</div>
+              <div class="tiny">Scopes: ${escapeHtml(client.allowedScopes.join(" "))}</div>
             </div>
           `
         )
@@ -597,10 +643,24 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
                             <div class="title">${escapeHtml(user.name)}</div>
                             <div class="muted">${escapeHtml(user.preferredUsername)} · ${escapeHtml(user.email)}</div>
                             <div class="tiny">sub: ${escapeHtml(user.sub)}</div>
+                            <form method="post" action="${escapeHtml(`${getAdminPath(config)}/users/delete`)}" style="margin-top:10px;">
+                              <input type="hidden" name="realm" value="${escapeHtml(realm.name)}" />
+                              <input type="hidden" name="userSub" value="${escapeHtml(user.sub)}" />
+                              <button type="submit" style="background:#fff;border:1px solid #d4d4d8;color:#27272a;">Delete user</button>
+                            </form>
                           </div>
                         `
                       )
                       .join("")}
+                    <form method="post" action="${escapeHtml(`${getAdminPath(config)}/users`)}" class="card">
+                      <div class="title">Create user</div>
+                      <input type="hidden" name="realm" value="${escapeHtml(realm.name)}" />
+                      <label>Name<input name="name" /></label>
+                      <label>Username<input name="preferredUsername" /></label>
+                      <label>Email<input name="email" /></label>
+                      <label>Password<input name="password" type="password" value="123456" /></label>
+                      <button type="submit">Add user</button>
+                    </form>
                   </div>
                 </div>
                 <div>
@@ -612,11 +672,31 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
                           <div class="card">
                             <div class="title">${escapeHtml(client.clientId)}</div>
                             <div class="muted">${client.public ? "Public" : "Confidential"} · ${escapeHtml(client.tokenEndpointAuthMethod)}</div>
+                            <div class="tiny">PKCE: ${client.requirePkce ? "required" : "optional"} · Nonce: ${client.requireNonce ? "required" : "optional"}</div>
+                            <div class="tiny">Scopes: ${escapeHtml(client.allowedScopes.join(" "))}</div>
                             <div class="tiny">Redirects: ${escapeHtml(client.redirectUris.join(", "))}</div>
+                            <form method="post" action="${escapeHtml(`${getAdminPath(config)}/clients/delete`)}" style="margin-top:10px;">
+                              <input type="hidden" name="realm" value="${escapeHtml(realm.name)}" />
+                              <input type="hidden" name="clientId" value="${escapeHtml(client.clientId)}" />
+                              <button type="submit" style="background:#fff;border:1px solid #d4d4d8;color:#27272a;">Delete client</button>
+                            </form>
                           </div>
                         `
                       )
                       .join("")}
+                    <form method="post" action="${escapeHtml(`${getAdminPath(config)}/clients`)}" class="card">
+                      <div class="title">Create client</div>
+                      <input type="hidden" name="realm" value="${escapeHtml(realm.name)}" />
+                      <label>Client ID<input name="clientId" /></label>
+                      <label>Client secret<input name="clientSecret" /></label>
+                      <label>Redirect URIs<input name="redirectUris" placeholder="http://localhost:*/api/auth/callback/keycloak" /></label>
+                      <label>Logout redirect URIs<input name="postLogoutRedirectUris" placeholder="http://localhost:*/login" /></label>
+                      <label>Allowed scopes<input name="allowedScopes" value="openid profile email offline_access" /></label>
+                      <label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" name="public" checked /> Public client</label>
+                      <label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" name="requirePkce" checked /> Require PKCE</label>
+                      <label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" name="requireNonce" checked /> Require nonce</label>
+                      <button type="submit">Add client</button>
+                    </form>
                   </div>
                 </div>
               </div>
@@ -696,6 +776,9 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
           clientId: client.clientId,
           public: client.public ?? false,
           tokenEndpointAuthMethod: getClientAuthMethod(client),
+          requirePkce: client.requirePkce ?? false,
+          requireNonce: client.requireNonce ?? false,
+          allowedScopes: client.allowedScopes ?? [],
         })),
       };
     },
@@ -718,6 +801,9 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
             clientId: client.clientId,
             public: client.public ?? false,
             tokenEndpointAuthMethod: getClientAuthMethod(client),
+            requirePkce: client.requirePkce ?? false,
+            requireNonce: client.requireNonce ?? false,
+            allowedScopes: client.allowedScopes ?? [],
             redirectUris: client.redirectUris ?? [],
             postLogoutRedirectUris: client.postLogoutRedirectUris ?? [],
           })),
@@ -728,6 +814,147 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
           refreshTokens: Object.keys(store.refreshTokens).length,
         },
       };
+    },
+
+    async createUser(req: Request) {
+      const form = new URLSearchParams(await req.text());
+      const realmName = form.get("realm");
+      const store = await storeAccess.read();
+      const realm = store.realms.find((entry) => entry.name === realmName);
+
+      if (!realm) {
+        return new Response("Invalid realm", { status: 400 });
+      }
+
+      const preferredUsername = form.get("preferredUsername")?.trim();
+      const email = form.get("email")?.trim();
+
+      if (!preferredUsername || !email) {
+        return createRedirectResponse(getAdminPath(config));
+      }
+
+      const name = form.get("name")?.trim() || preferredUsername;
+      const password = form.get("password")?.trim() || undefined;
+      realm.users = realm.users ?? [];
+      const existingUser = realm.users.find(
+        (user) =>
+          user.preferredUsername === preferredUsername || user.email === email
+      );
+
+      const nextUser = {
+        sub: existingUser?.sub ?? randomValue("user"),
+        preferredUsername,
+        email,
+        name,
+        password,
+      };
+
+      if (existingUser) {
+        realm.users = realm.users.map((user) =>
+          user.sub === existingUser.sub ? nextUser : user
+        );
+      } else {
+        realm.users.push(nextUser);
+      }
+      await storeAccess.write(store);
+
+      return createRedirectResponse(getAdminPath(config));
+    },
+
+    async deleteUser(req: Request) {
+      const form = new URLSearchParams(await req.text());
+      const realmName = form.get("realm");
+      const userSub = form.get("userSub");
+      const store = await storeAccess.read();
+      const realm = store.realms.find((entry) => entry.name === realmName);
+
+      if (!realm || !userSub) {
+        return new Response("Invalid request", { status: 400 });
+      }
+
+      realm.users = (realm.users ?? []).filter((user) => user.sub !== userSub);
+      await storeAccess.write(store);
+
+      return createRedirectResponse(getAdminPath(config));
+    },
+
+    async createClient(req: Request) {
+      const form = new URLSearchParams(await req.text());
+      const realmName = form.get("realm");
+      const store = await storeAccess.read();
+      const realm = store.realms.find((entry) => entry.name === realmName);
+
+      if (!realm) {
+        return new Response("Invalid realm", { status: 400 });
+      }
+
+      const clientId = form.get("clientId")?.trim();
+
+      if (!clientId) {
+        return createRedirectResponse(getAdminPath(config));
+      }
+
+      const clientSecret = form.get("clientSecret")?.trim() || undefined;
+      const isPublic = form.get("public") === "on";
+      const redirectUris = (form.get("redirectUris") ?? "")
+        .split(/[,\n]/)
+        .map((entry) => entry.trim())
+        .filter(Boolean);
+      const postLogoutRedirectUris = (form.get("postLogoutRedirectUris") ?? "")
+        .split(/[,\n]/)
+        .map((entry) => entry.trim())
+        .filter(Boolean);
+      const allowedScopes = (form.get("allowedScopes") ?? "")
+        .split(/[,\s]+/)
+        .map((entry) => entry.trim())
+        .filter(Boolean);
+      const tokenEndpointAuthMethod: MiniKeycloakClient["tokenEndpointAuthMethod"] =
+        isPublic
+          ? "none"
+          : clientSecret
+            ? "client_secret_basic"
+            : "client_secret_post";
+
+      const nextClient = {
+        clientId,
+        clientSecret: clientSecret || undefined,
+        public: isPublic,
+        tokenEndpointAuthMethod,
+        redirectUris,
+        postLogoutRedirectUris,
+        requirePkce: form.get("requirePkce") === "on",
+        requireNonce: form.get("requireNonce") === "on",
+        allowedScopes,
+      };
+      const existingClientIndex = realm.clients.findIndex(
+        (client) => client.clientId === clientId
+      );
+
+      if (existingClientIndex >= 0) {
+        realm.clients[existingClientIndex] = nextClient;
+      } else {
+        realm.clients.push(nextClient);
+      }
+      await storeAccess.write(store);
+
+      return createRedirectResponse(getAdminPath(config));
+    },
+
+    async deleteClient(req: Request) {
+      const form = new URLSearchParams(await req.text());
+      const realmName = form.get("realm");
+      const clientId = form.get("clientId");
+      const store = await storeAccess.read();
+      const realm = store.realms.find((entry) => entry.name === realmName);
+
+      if (!realm || !clientId) {
+        return new Response("Invalid request", { status: 400 });
+      }
+
+      realm.clients = realm.clients.filter((client) => client.clientId !== clientId);
+      await storeAccess.write(store);
+
+      return createRedirectResponse(getAdminPath(config));
     },
 
     async login(req: Request) {
@@ -785,10 +1012,10 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
         callbackUrl.searchParams.set("state", transaction.state);
       }
 
-      const response = Response.redirect(callbackUrl);
-      response.headers.append(
-        "Set-Cookie",
-        createCookie(getRealmSessionCookieName(realm.name), user.sub, {
+        const response = createRedirectResponse(callbackUrl);
+        response.headers.append(
+          "Set-Cookie",
+          createCookie(getRealmSessionCookieName(realm.name), user.sub, {
           maxAge: 60 * 60 * 8,
           path: `${getIssuerBasePath(config).replace(/\/$/, "")}/realms/${realm.name}`,
         })
@@ -839,8 +1066,36 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
         return new Response("Invalid scope", { status: 400 });
       }
 
+      if (!areScopesAllowed(scope, client.allowedScopes)) {
+        return new Response("Scope not allowed for client", { status: 400 });
+      }
+
       if (prompt && prompt !== "none") {
         return new Response("Unsupported prompt", { status: 400 });
+      }
+
+      const nonce = url.searchParams.get("nonce");
+      const codeChallenge = url.searchParams.get("code_challenge");
+      const codeChallengeMethod = url.searchParams.get("code_challenge_method");
+
+      if (client.requireNonce && !nonce) {
+        return new Response("Nonce is required for this client", {
+          status: 400,
+        });
+      }
+
+      if (client.requirePkce) {
+        if (!codeChallenge) {
+          return new Response("PKCE is required for this client", {
+            status: 400,
+          });
+        }
+
+        if (codeChallengeMethod !== "S256") {
+          return new Response("This client requires PKCE S256", {
+            status: 400,
+          });
+        }
       }
 
       const sessionCookieName = getRealmSessionCookieName(realm.name);
@@ -871,12 +1126,12 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
           redirectUri,
           state,
           scope,
-          nonce: url.searchParams.get("nonce"),
-          codeChallenge: url.searchParams.get("code_challenge"),
-          codeChallengeMethod: url.searchParams.get("code_challenge_method"),
+          nonce,
+          codeChallenge,
+          codeChallengeMethod,
           prompt,
         });
-        const response = Response.redirect(loginUrl);
+        const response = createRedirectResponse(loginUrl);
         response.headers.append(
           "Set-Cookie",
           createCookie(transactionCookieName, transaction, {
@@ -894,10 +1149,9 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
         redirectUri,
         userSub: user.sub,
         scope,
-        nonce: url.searchParams.get("nonce") ?? undefined,
-        codeChallenge: url.searchParams.get("code_challenge") ?? undefined,
-        codeChallengeMethod:
-          url.searchParams.get("code_challenge_method") ?? undefined,
+        nonce: nonce ?? undefined,
+        codeChallenge: codeChallenge ?? undefined,
+        codeChallengeMethod: codeChallengeMethod ?? undefined,
       });
       await storeAccess.write(store);
 
@@ -1009,6 +1263,14 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
       }
 
       if (params.get("redirect_uri") !== record.redirectUri) {
+        return Response.json({ error: "invalid_grant" }, { status: 400 });
+      }
+
+      if (client.requireNonce && !record.nonce) {
+        return Response.json({ error: "invalid_grant" }, { status: 400 });
+      }
+
+      if (client.requirePkce && !record.codeChallenge) {
         return Response.json({ error: "invalid_grant" }, { status: 400 });
       }
 
@@ -1185,7 +1447,7 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
         redirectUrl.searchParams.set("state", state);
       }
 
-      const response = Response.redirect(redirectUrl);
+      const response = createRedirectResponse(redirectUrl);
       response.headers.append("Set-Cookie", sessionCookie);
       return response;
     },

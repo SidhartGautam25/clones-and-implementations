@@ -5,15 +5,16 @@
       "clientId": "mini-auth-demo-client",
       "publicClient": true,
       "redirectUris": [
-        "http://localhost:3000/api/auth/callback/keycloak",
-        "http://localhost:3001/api/auth/callback/keycloak"
+        "http://localhost:*/api/auth/callback/keycloak"
       ],
       "postLogoutRedirectUris": [
-        "http://localhost:3000/login",
-        "http://localhost:3001/login"
+        "http://localhost:*/login"
       ],
       "attributes": {
-        "token.endpoint.auth.method": "none"
+        "token.endpoint.auth.method": "none",
+        "pkce.required": "true",
+        "nonce.required": "true",
+        "allowed.scopes": "openid profile email offline_access"
       }
     },
     {
@@ -21,15 +22,16 @@
       "secret": "mini-auth-confidential-secret",
       "publicClient": false,
       "redirectUris": [
-        "http://localhost:3000/api/auth/callback/keycloak-confidential",
-        "http://localhost:3001/api/auth/callback/keycloak-confidential"
+        "http://localhost:*/api/auth/callback/keycloak-confidential"
       ],
       "postLogoutRedirectUris": [
-        "http://localhost:3000/login",
-        "http://localhost:3001/login"
+        "http://localhost:*/login"
       ],
       "attributes": {
-        "token.endpoint.auth.method": "client_secret_basic"
+        "token.endpoint.auth.method": "client_secret_basic",
+        "pkce.required": "true",
+        "nonce.required": "true",
+        "allowed.scopes": "openid profile email offline_access"
       }
     }
   ],

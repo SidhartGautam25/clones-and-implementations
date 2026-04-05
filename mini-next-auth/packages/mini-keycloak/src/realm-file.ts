@@ -69,6 +69,41 @@ function parseTokenEndpointAuthMethod(attributes?: Record<string, string>) {
   return undefined;
 }
 
+function parseBooleanAttribute(
+  attributes: Record<string, string> | undefined,
+  key: string
+) {
+  const value = attributes?.[key];
+
+  if (value === "true") {
+    return true;
+  }
+
+  if (value === "false") {
+    return false;
+  }
+
+  return undefined;
+}
+
+function parseCsvAttribute(
+  attributes: Record<string, string> | undefined,
+  key: string
+) {
+  const value = attributes?.[key];
+
+  if (!value) {
+    return undefined;
+  }
+
+  const entries = value
+    .split(/[,\s]+/)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+  return entries.length > 0 ? entries : undefined;
+}
+
 function mapClient(client: RealmImportClient): MiniKeycloakClient | null {
   if (!client.clientId) {
     return null;
@@ -87,6 +122,9 @@ function mapClient(client: RealmImportClient): MiniKeycloakClient | null {
     postLogoutRedirectUris:
       client.postLogoutRedirectUris ??
       (client.baseUrl ? [client.baseUrl] : undefined),
+    requirePkce: parseBooleanAttribute(client.attributes, "pkce.required"),
+    requireNonce: parseBooleanAttribute(client.attributes, "nonce.required"),
+    allowedScopes: parseCsvAttribute(client.attributes, "allowed.scopes"),
   };
 }
 

@@ -112,6 +112,20 @@ export async function createMiniKeycloakService(
         response = createHomePage(new URL(webRequest.url).origin);
       } else if (pathname === "/admin" && webRequest.method === "GET") {
         response = await keycloak.adminPage();
+      } else if (pathname === "/admin/users" && webRequest.method === "POST") {
+        response = await keycloak.createUser(webRequest);
+      } else if (
+        pathname === "/admin/users/delete" &&
+        webRequest.method === "POST"
+      ) {
+        response = await keycloak.deleteUser(webRequest);
+      } else if (pathname === "/admin/clients" && webRequest.method === "POST") {
+        response = await keycloak.createClient(webRequest);
+      } else if (
+        pathname === "/admin/clients/delete" &&
+        webRequest.method === "POST"
+      ) {
+        response = await keycloak.deleteClient(webRequest);
       } else if (
         /^\/realms\/[^/]+\/login$/.test(pathname) &&
         webRequest.method === "GET"
