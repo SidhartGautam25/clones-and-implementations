@@ -116,6 +116,14 @@ export async function createMiniKeycloakService(
         response = createHomePage(new URL(webRequest.url).origin);
       } else if (pathname === "/admin" && webRequest.method === "GET") {
         response = await keycloak.adminPage(webRequest);
+      } else if (/^\/admin\/events$/.test(pathname) && webRequest.method === "GET") {
+        response = await keycloak.eventsPage(webRequest);
+      } else if (/^\/admin\/realms\/[^/]+$/.test(pathname) && webRequest.method === "GET") {
+        response = await keycloak.realmDetailPage(webRequest);
+      } else if (/^\/admin\/realms\/[^/]+\/users\/[^/]+$/.test(pathname) && webRequest.method === "GET") {
+        response = await keycloak.userDetailPage(webRequest);
+      } else if (/^\/admin\/realms\/[^/]+\/clients\/[^/]+$/.test(pathname) && webRequest.method === "GET") {
+        response = await keycloak.clientDetailPage(webRequest);
       } else if (pathname === "/admin/import" && webRequest.method === "POST") {
         if (!realmFile) {
           response = new Response("realm file is not configured", { status: 400 });
@@ -138,6 +146,12 @@ export async function createMiniKeycloakService(
         if (!realm) {
           response = new Response("realm not found", { status: 404 });
         } else {
+          await keycloak.recordEvent({
+            type: "admin.realm.export",
+            realmName: realm.name,
+            status: "success",
+            message: `Exported current config for realm ${realm.name}.`,
+          });
           response = new Response(serializeRealmConfig(realm), {
             headers: {
               "Content-Type": "application/json; charset=utf-8",
@@ -157,6 +171,12 @@ export async function createMiniKeycloakService(
             response = new Response("realm not found", { status: 404 });
           } else {
             await writeRealmConfigToFile(realmFile, realm);
+            await keycloak.recordEvent({
+              type: "admin.realm.export.save",
+              realmName: realm.name,
+              status: "success",
+              message: `Saved current state for realm ${realm.name} back to realm.json.`,
+            });
             response = new Response(null, {
               status: 302,
               headers: {
@@ -176,6 +196,8 @@ export async function createMiniKeycloakService(
         response = await keycloak.deleteUser(webRequest);
       } else if (pathname === "/admin/users/toggle" && webRequest.method === "POST") {
         response = await keycloak.toggleUser(webRequest);
+      } else if (pathname === "/admin/users/password" && webRequest.method === "POST") {
+        response = await keycloak.updateUserPassword(webRequest);
       } else if (pathname === "/admin/clients" && webRequest.method === "POST") {
         response = await keycloak.createClient(webRequest);
       } else if (

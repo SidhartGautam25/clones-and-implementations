@@ -8,7 +8,7 @@
           "email": "navneet@test.com",
           "name": "Navneet Demo",
           "preferredUsername": "navneet",
-          "password": "123456"
+          "password": "newpassword"
         },
         {
           "sub": "sidharth-keycloak",
@@ -82,5 +82,128 @@
       "nonce": "TpL_WZpwS_nBQ6WJ4Mr-ZdFhlW5WzfbW",
       "scope": "openid profile email offline_access"
     }
-  }
+  },
+  "auditEvents": [
+    {
+      "id": "event-1775411926256-a3bo3n0jlq8",
+      "timestamp": 1775411926256,
+      "type": "auth.logout",
+      "realmName": "demo",
+      "clientId": "mini-auth-demo-client",
+      "status": "success",
+      "message": "Logged out session sid-1775411923723-bwfvl9nj0lo."
+    },
+    {
+      "id": "event-1775411926249-1xhmide0rz1",
+      "timestamp": 1775411926249,
+      "type": "token.revoke",
+      "realmName": "demo",
+      "clientId": "mini-auth-demo-client",
+      "status": "success",
+      "message": "Revoked token through revocation endpoint."
+    },
+    {
+      "id": "event-1775411926245-boiymn3ol0l",
+      "timestamp": 1775411926245,
+      "type": "token.revoke",
+      "realmName": "demo",
+      "clientId": "mini-auth-demo-client",
+      "status": "success",
+      "message": "Revoked token through revocation endpoint."
+    },
+    {
+      "id": "event-1775411923765-yb8v4sca4il",
+      "timestamp": 1775411923765,
+      "type": "token.issue",
+      "realmName": "demo",
+      "clientId": "mini-auth-demo-client",
+      "userSub": "navneet-keycloak",
+      "status": "success",
+      "message": "Issued tokens for mini-auth-demo-client."
+    },
+    {
+      "id": "event-1775411923723-2rgx8t8bufs",
+      "timestamp": 1775411923723,
+      "type": "auth.login",
+      "realmName": "demo",
+      "clientId": "mini-auth-demo-client",
+      "userSub": "navneet-keycloak",
+      "status": "success",
+      "message": "Logged in navneet for client mini-auth-demo-client."
+    },
+    {
+      "id": "event-1775411916237-jchslv1l0rc",
+      "timestamp": 1775411916237,
+      "type": "auth.login",
+      "realmName": "demo",
+      "userSub": "navneet-keycloak",
+      "status": "error",
+      "message": "Login failed for navneet."
+    },
+    {
+      "id": "event-1775411910552-svgwk53flr",
+      "timestamp": 1775411910552,
+      "type": "auth.authorize",
+      "realmName": "demo",
+      "clientId": "mini-auth-demo-client",
+      "status": "info",
+      "message": "Authorization request for mini-auth-demo-client redirected to issuer login."
+    },
+    {
+      "id": "event-1775411908967-vdlfhiykei",
+      "timestamp": 1775411908967,
+      "type": "auth.logout",
+      "realmName": "demo",
+      "clientId": "mini-auth-demo-client",
+      "status": "success",
+      "message": "Logged out session sid-1775411906606-mg2vcmjhm."
+    },
+    {
+      "id": "event-1775411908960-qovenslvsb",
+      "timestamp": 1775411908960,
+      "type": "token.revoke",
+      "realmName": "demo",
+      "clientId": "mini-auth-demo-client",
+      "status": "success",
+      "message": "Revoked token through revocation endpoint."
+    },
+    {
+      "id": "event-1775411908956-rda16gk2j38",
+      "timestamp": 1775411908956,
+      "type": "token.revoke",
+      "realmName": "demo",
+      "clientId": "mini-auth-demo-client",
+      "status": "success",
+      "message": "Revoked token through revocation endpoint."
+    },
+    {
+      "id": "event-1775411906626-vaptyyl30lp",
+      "timestamp": 1775411906626,
+      "type": "token.issue",
+      "realmName": "demo",
+      "clientId": "mini-auth-demo-client",
+      "userSub": "navneet-keycloak",
+      "status": "success",
+      "message": "Issued tokens for mini-auth-demo-client."
+    },
+    {
+      "id": "event-1775411906606-qo3yrt4jx8p",
+      "timestamp": 1775411906606,
+      "type": "auth.authorize",
+      "realmName": "demo",
+      "clientId": "mini-auth-demo-client",
+      "userSub": "navneet-keycloak",
+      "status": "success",
+      "message": "Issued authorization code for mini-auth-demo-client."
+    },
+    {
+      "id": "event-1775411881636-pplevkad7rm",
+      "timestamp": 1775411881636,
+      "type": "admin.user.password.reset",
+      "realmName": "demo",
+      "userSub": "navneet-keycloak",
+      "status": "success",
+      "message": "Reset password for navneet."
+    }
+  ]
 }

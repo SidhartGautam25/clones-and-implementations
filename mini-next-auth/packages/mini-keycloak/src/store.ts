@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import {
+  MiniKeycloakAuditEvent,
   MiniKeycloakConfig,
   MiniKeycloakRealm,
   MiniKeycloakUser,
@@ -44,6 +45,7 @@ type MiniKeycloakStore = {
   authorizationCodes: Record<string, AuthorizationRecord>;
   accessTokens: Record<string, TokenRecord>;
   refreshTokens: Record<string, RefreshTokenRecord>;
+  auditEvents: MiniKeycloakAuditEvent[];
 };
 
 function defaultUser(config: MiniKeycloakConfig): MiniKeycloakUser {
@@ -87,6 +89,7 @@ function createInitialStore(config: MiniKeycloakConfig): MiniKeycloakStore {
     authorizationCodes: {},
     accessTokens: {},
     refreshTokens: {},
+    auditEvents: [],
   };
 }
 
@@ -122,7 +125,14 @@ export function createMiniKeycloakStore(config: MiniKeycloakConfig) {
     async read() {
       await ensureStore(config.persistencePath!, config);
       const content = await readFile(config.persistencePath!, "utf8");
-      return JSON.parse(content) as MiniKeycloakStore;
+      const parsed = JSON.parse(content) as Partial<MiniKeycloakStore>;
+      return {
+        realms: parsed.realms ?? buildInitialRealms(config),
+        authorizationCodes: parsed.authorizationCodes ?? {},
+        accessTokens: parsed.accessTokens ?? {},
+        refreshTokens: parsed.refreshTokens ?? {},
+        auditEvents: parsed.auditEvents ?? [],
+      } satisfies MiniKeycloakStore;
     },
     async write(store: MiniKeycloakStore) {
       await writeFile(

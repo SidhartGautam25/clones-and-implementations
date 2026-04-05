@@ -36,3 +36,14 @@ export interface MiniKeycloakConfig {
   rotateRefreshToken?: boolean;
   persistencePath?: string;
 }
+
+export type MiniKeycloakAuditEvent = {
+  id: string;
+  timestamp: number;
+  type: string;
+  realmName?: string;
+  clientId?: string;
+  userSub?: string;
+  status: "success" | "error" | "info";
+  message: string;
+};
