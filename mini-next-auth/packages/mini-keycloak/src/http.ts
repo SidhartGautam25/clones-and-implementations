@@ -111,7 +111,7 @@ export async function createMiniKeycloakService(
       if (pathname === "/") {
         response = createHomePage(new URL(webRequest.url).origin);
       } else if (pathname === "/admin" && webRequest.method === "GET") {
-        response = await keycloak.adminPage();
+        response = await keycloak.adminPage(webRequest);
       } else if (pathname === "/admin/users" && webRequest.method === "POST") {
         response = await keycloak.createUser(webRequest);
       } else if (

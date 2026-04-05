@@ -12,3 +12,15 @@ is that pkce will be followed only when it is included into it
 
 
 */
+/*
+
+
+-> admin page at http://localhost:8080/admin can now add/update/delete users 
+   and clients
+
+
+
+
+
+
+*/

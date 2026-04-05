@@ -360,6 +360,19 @@ function getAdminPath(config: MiniKeycloakConfig) {
   return `${getIssuerUiBasePath(config)}/admin` || "/admin";
 }
 
+function createAdminRedirect(
+  config: MiniKeycloakConfig,
+  params: {
+    status: "success" | "error";
+    message: string;
+  }
+) {
+  const redirectUrl = new URL(`http://local${getAdminPath(config)}`);
+  redirectUrl.searchParams.set("status", params.status);
+  redirectUrl.searchParams.set("message", params.message);
+  return createRedirectResponse(`${redirectUrl.pathname}${redirectUrl.search}`);
+}
+
 function getRealmSessionCookieName(realmName: string) {
   return `mini-keycloak.session.${realmName}`;
 }
@@ -619,8 +632,11 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
       });
     },
 
-    async adminPage() {
+    async adminPage(req: Request) {
+      const url = new URL(req.url);
       const snapshot = await this.getAdminSnapshot();
+      const flashStatus = url.searchParams.get("status");
+      const flashMessage = url.searchParams.get("message");
       const realmBlocks = snapshot.realms
         .map(
           (realm) => `
@@ -643,7 +659,7 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
                             <div class="title">${escapeHtml(user.name)}</div>
                             <div class="muted">${escapeHtml(user.preferredUsername)} · ${escapeHtml(user.email)}</div>
                             <div class="tiny">sub: ${escapeHtml(user.sub)}</div>
-                            <form method="post" action="${escapeHtml(`${getAdminPath(config)}/users/delete`)}" style="margin-top:10px;">
+                            <form method="post" action="${escapeHtml(`${getAdminPath(config)}/users/delete`)}" style="margin-top:10px;" onsubmit="return confirm('Delete user ${escapeHtml(user.preferredUsername)}?')">
                               <input type="hidden" name="realm" value="${escapeHtml(realm.name)}" />
                               <input type="hidden" name="userSub" value="${escapeHtml(user.sub)}" />
                               <button type="submit" style="background:#fff;border:1px solid #d4d4d8;color:#27272a;">Delete user</button>
@@ -653,13 +669,13 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
                       )
                       .join("")}
                     <form method="post" action="${escapeHtml(`${getAdminPath(config)}/users`)}" class="card">
-                      <div class="title">Create user</div>
+                      <div class="title">Create or update user</div>
                       <input type="hidden" name="realm" value="${escapeHtml(realm.name)}" />
-                      <label>Name<input name="name" /></label>
-                      <label>Username<input name="preferredUsername" /></label>
-                      <label>Email<input name="email" /></label>
+                      <label>Name<input name="name" placeholder="Navneet Demo" /></label>
+                      <label>Username<input name="preferredUsername" placeholder="navneet" /></label>
+                      <label>Email<input name="email" placeholder="navneet@test.com" /></label>
                       <label>Password<input name="password" type="password" value="123456" /></label>
-                      <button type="submit">Add user</button>
+                      <button type="submit">Save user</button>
                     </form>
                   </div>
                 </div>
@@ -675,7 +691,7 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
                             <div class="tiny">PKCE: ${client.requirePkce ? "required" : "optional"} · Nonce: ${client.requireNonce ? "required" : "optional"}</div>
                             <div class="tiny">Scopes: ${escapeHtml(client.allowedScopes.join(" "))}</div>
                             <div class="tiny">Redirects: ${escapeHtml(client.redirectUris.join(", "))}</div>
-                            <form method="post" action="${escapeHtml(`${getAdminPath(config)}/clients/delete`)}" style="margin-top:10px;">
+                            <form method="post" action="${escapeHtml(`${getAdminPath(config)}/clients/delete`)}" style="margin-top:10px;" onsubmit="return confirm('Delete client ${escapeHtml(client.clientId)}?')">
                               <input type="hidden" name="realm" value="${escapeHtml(realm.name)}" />
                               <input type="hidden" name="clientId" value="${escapeHtml(client.clientId)}" />
                               <button type="submit" style="background:#fff;border:1px solid #d4d4d8;color:#27272a;">Delete client</button>
@@ -685,7 +701,7 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
                       )
                       .join("")}
                     <form method="post" action="${escapeHtml(`${getAdminPath(config)}/clients`)}" class="card">
-                      <div class="title">Create client</div>
+                      <div class="title">Create or update client</div>
                       <input type="hidden" name="realm" value="${escapeHtml(realm.name)}" />
                       <label>Client ID<input name="clientId" /></label>
                       <label>Client secret<input name="clientSecret" /></label>
@@ -695,7 +711,7 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
                       <label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" name="public" checked /> Public client</label>
                       <label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" name="requirePkce" checked /> Require PKCE</label>
                       <label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" name="requireNonce" checked /> Require nonce</label>
-                      <button type="submit">Add client</button>
+                      <button type="submit">Save client</button>
                     </form>
                   </div>
                 </div>
@@ -724,6 +740,9 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
               .split { display:grid; gap:24px; grid-template-columns: repeat(2, 1fr); margin-top:24px; }
               .stack { display:grid; gap:14px; margin-top:12px; }
               .pill { border: 1px solid #d4d4d8; border-radius: 999px; padding: 10px 16px; color: #27272a; text-decoration:none; }
+              .flash { border-radius: 20px; padding: 14px 16px; font-size: 14px; }
+              .flash.success { border: 1px solid #bbf7d0; background: #f0fdf4; color: #166534; }
+              .flash.error { border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; }
               h1 { font-size: 40px; margin: 8px 0; }
               p { color: #52525b; line-height: 1.6; }
               @media (max-width: 900px) { .stats, .split { grid-template-columns: 1fr; } h1 { font-size: 32px; } }
@@ -735,6 +754,11 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
                 <div class="eyebrow">mini-keycloak admin</div>
                 <h1>Issuer overview</h1>
                 <p>This page shows realms, clients, users, and live token state from the standalone mini-keycloak service.</p>
+                ${
+                  flashStatus && flashMessage
+                    ? `<div class="flash ${escapeHtml(flashStatus)}" style="margin-top:16px;">${escapeHtml(flashMessage)}</div>`
+                    : ""
+                }
               </section>
               <section class="stats">
                 <div class="panel"><div class="muted">Authorization codes</div><div class="title" style="font-size:36px;margin-top:8px;">${snapshot.tokenCounts.authorizationCodes}</div></div>
@@ -830,7 +854,10 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
       const email = form.get("email")?.trim();
 
       if (!preferredUsername || !email) {
-        return createRedirectResponse(getAdminPath(config));
+        return createAdminRedirect(config, {
+          status: "error",
+          message: "User save failed: username and email are required.",
+        });
       }
 
       const name = form.get("name")?.trim() || preferredUsername;
@@ -858,7 +885,12 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
       }
       await storeAccess.write(store);
 
-      return createRedirectResponse(getAdminPath(config));
+      return createAdminRedirect(config, {
+        status: "success",
+        message: existingUser
+          ? `Updated user ${preferredUsername}.`
+          : `Created user ${preferredUsername}.`,
+      });
     },
 
     async deleteUser(req: Request) {
@@ -872,10 +904,17 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
         return new Response("Invalid request", { status: 400 });
       }
 
+      const beforeCount = (realm.users ?? []).length;
       realm.users = (realm.users ?? []).filter((user) => user.sub !== userSub);
       await storeAccess.write(store);
 
-      return createRedirectResponse(getAdminPath(config));
+      return createAdminRedirect(config, {
+        status: beforeCount === (realm.users ?? []).length ? "error" : "success",
+        message:
+          beforeCount === (realm.users ?? []).length
+            ? "Delete user failed: user was not found."
+            : `Deleted user ${userSub}.`,
+      });
     },
 
     async createClient(req: Request) {
@@ -891,7 +930,10 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
       const clientId = form.get("clientId")?.trim();
 
       if (!clientId) {
-        return createRedirectResponse(getAdminPath(config));
+        return createAdminRedirect(config, {
+          status: "error",
+          message: "Client save failed: client ID is required.",
+        });
       }
 
       const clientSecret = form.get("clientSecret")?.trim() || undefined;
@@ -937,7 +979,13 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
       }
       await storeAccess.write(store);
 
-      return createRedirectResponse(getAdminPath(config));
+      return createAdminRedirect(config, {
+        status: "success",
+        message:
+          existingClientIndex >= 0
+            ? `Updated client ${clientId}.`
+            : `Created client ${clientId}.`,
+      });
     },
 
     async deleteClient(req: Request) {
@@ -951,10 +999,17 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
         return new Response("Invalid request", { status: 400 });
       }
 
+      const beforeCount = realm.clients.length;
       realm.clients = realm.clients.filter((client) => client.clientId !== clientId);
       await storeAccess.write(store);
 
-      return createRedirectResponse(getAdminPath(config));
+      return createAdminRedirect(config, {
+        status: beforeCount === realm.clients.length ? "error" : "success",
+        message:
+          beforeCount === realm.clients.length
+            ? "Delete client failed: client was not found."
+            : `Deleted client ${clientId}.`,
+      });
     },
 
     async login(req: Request) {
