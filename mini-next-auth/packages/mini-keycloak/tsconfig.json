@@ -8,7 +8,9 @@
     "declaration": true,
     "strict": true,
     "esModuleInterop": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "types": ["node"],
+    "lib": ["ESNext", "DOM"]
   },
   "include": ["src"]
 }

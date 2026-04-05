@@ -1,0 +1,64 @@
+{
+  "realm": "demo",
+  "clients": [
+    {
+      "clientId": "mini-auth-demo-client",
+      "publicClient": true,
+      "redirectUris": [
+        "http://localhost:3000/api/auth/callback/keycloak",
+        "http://localhost:3001/api/auth/callback/keycloak"
+      ],
+      "postLogoutRedirectUris": [
+        "http://localhost:3000/login",
+        "http://localhost:3001/login"
+      ],
+      "attributes": {
+        "token.endpoint.auth.method": "none"
+      }
+    },
+    {
+      "clientId": "mini-auth-confidential-client",
+      "secret": "mini-auth-confidential-secret",
+      "publicClient": false,
+      "redirectUris": [
+        "http://localhost:3000/api/auth/callback/keycloak-confidential",
+        "http://localhost:3001/api/auth/callback/keycloak-confidential"
+      ],
+      "postLogoutRedirectUris": [
+        "http://localhost:3000/login",
+        "http://localhost:3001/login"
+      ],
+      "attributes": {
+        "token.endpoint.auth.method": "client_secret_basic"
+      }
+    }
+  ],
+  "users": [
+    {
+      "id": "navneet-keycloak",
+      "username": "navneet",
+      "email": "navneet@test.com",
+      "firstName": "Navneet",
+      "lastName": "Demo",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "123456"
+        }
+      ]
+    },
+    {
+      "id": "sidharth-keycloak",
+      "username": "sidharth",
+      "email": "sidharth@test.com",
+      "firstName": "Sidharth",
+      "lastName": "Demo",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "123456"
+        }
+      ]
+    }
+  ]
+}

@@ -5,6 +5,9 @@
   "files": ["dist"],
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "bin": {
+    "mini-keycloak": "./dist/cli.js"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -13,7 +16,9 @@
     }
   },
   "scripts": {
-    "build": "tsc"
+    "build": "tsc",
+    "start": "node dist/cli.js",
+    "dev": "npm run build && node dist/cli.js"
   },
   "devDependencies": {
     "@types/node": "^25.5.0",

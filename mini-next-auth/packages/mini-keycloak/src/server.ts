@@ -70,6 +70,15 @@ function clearCookie(name: string, path = "/") {
   return createCookie(name, "", { maxAge: 0, path });
 }
 
+function escapeHtml(value: string) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function base64UrlEncode(bytes: Uint8Array) {
   const base64 = btoa(String.fromCharCode(...bytes));
   return base64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
@@ -313,19 +322,25 @@ async function exportJwks() {
 }
 
 function getIssuerBasePath(config: MiniKeycloakConfig) {
-  return config.issuerPath ?? "/api/mock-oidc";
+  const basePath = (config.issuerPath ?? "").trim();
+
+  if (!basePath || basePath === "/") {
+    return "";
+  }
+
+  return `/${basePath.replace(/^\/+|\/+$/g, "")}`;
 }
 
 function getIssuerUiBasePath(config: MiniKeycloakConfig) {
-  return getIssuerBasePath(config).replace(/^\/api/, "") || "/mock-oidc";
+  return getIssuerBasePath(config) || "";
 }
 
 function getRealmLoginPath(config: MiniKeycloakConfig, realmName: string) {
-  return `${getIssuerUiBasePath(config).replace(/\/$/, "")}/realms/${realmName}/login`;
+  return `${getIssuerUiBasePath(config)}/realms/${realmName}/login`;
 }
 
 function getRealmLoginActionPath(config: MiniKeycloakConfig, realmName: string) {
-  return `${getIssuerBasePath(config).replace(/\/$/, "")}/realms/${realmName}/login`;
+  return `${getIssuerBasePath(config)}/realms/${realmName}/login`;
 }
 
 function getRealmSessionCookieName(realmName: string) {
@@ -342,8 +357,7 @@ function buildIssuer(
   realmName: string
 ) {
   const basePath = getIssuerBasePath(config);
-  const normalizedPath = basePath.startsWith("/") ? basePath : `/${basePath}`;
-  return `${origin}${normalizedPath}/realms/${realmName}`;
+  return `${origin}${basePath}/realms/${realmName}`;
 }
 
 function getClient(
@@ -453,6 +467,212 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
   const rotateRefreshToken = config.rotateRefreshToken ?? true;
 
   return {
+    async loginPage(req: Request) {
+      const url = new URL(req.url);
+      const store = await storeAccess.read();
+      const realm = getRealmForRequest(req, config, store.realms);
+
+      if (!realm) {
+        return new Response("Invalid realm", { status: 400 });
+      }
+
+      const data = await this.getLoginPageData(realm.name);
+
+      if (!data) {
+        return new Response("Realm not found", { status: 404 });
+      }
+
+      const error = url.searchParams.get("error");
+      const userCards = data.users
+        .map(
+          (user) => `
+            <div class="card">
+              <div class="title">${escapeHtml(user.name)}</div>
+              <div class="muted">${escapeHtml(user.preferredUsername)} · ${escapeHtml(user.email)}</div>
+              <div class="tiny">demo password: <code>123456</code></div>
+            </div>
+          `
+        )
+        .join("");
+      const clientCards = data.clients
+        .map(
+          (client) => `
+            <div class="card">
+              <div class="title">${escapeHtml(client.clientId)}</div>
+              <div class="muted">${client.public ? "Public" : "Confidential"} · ${escapeHtml(client.tokenEndpointAuthMethod)}</div>
+            </div>
+          `
+        )
+        .join("");
+
+      const html = `<!doctype html>
+        <html lang="en">
+          <head>
+            <meta charset="utf-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1" />
+            <title>mini-keycloak · ${escapeHtml(data.realm)}</title>
+            <style>
+              body { margin: 0; font-family: ui-sans-serif, system-ui, sans-serif; background: #f4f4f5; color: #18181b; }
+              main { max-width: 1100px; margin: 0 auto; padding: 40px 24px; }
+              .grid { display: grid; gap: 24px; grid-template-columns: 1.2fr 0.8fr; }
+              .panel { background: white; border: 1px solid #e4e4e7; border-radius: 28px; padding: 32px; box-shadow: 0 8px 30px rgba(0,0,0,0.04); }
+              .eyebrow { text-transform: uppercase; letter-spacing: 0.2em; font-size: 12px; color: #71717a; }
+              h1 { font-size: 40px; margin: 12px 0; }
+              p { color: #52525b; line-height: 1.6; }
+              label { display: block; margin-bottom: 16px; font-size: 14px; color: #3f3f46; }
+              input { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 14px 16px; border-radius: 18px; border: 1px solid #d4d4d8; font-size: 14px; }
+              button { border: 0; border-radius: 999px; background: #18181b; color: white; padding: 14px 20px; font-size: 14px; cursor: pointer; }
+              .stack { display: grid; gap: 14px; }
+              .card { border: 1px solid #e4e4e7; background: #fafafa; border-radius: 20px; padding: 16px; }
+              .title { font-weight: 600; color: #18181b; }
+              .muted { font-size: 14px; color: #52525b; margin-top: 4px; }
+              .tiny { font-size: 12px; color: #71717a; margin-top: 8px; }
+              .error { border: 1px solid #fecaca; background: #fef2f2; color: #b91c1c; border-radius: 18px; padding: 12px 14px; margin-bottom: 16px; font-size: 14px; }
+              a { color: #3f3f46; }
+              @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } h1 { font-size: 32px; } }
+            </style>
+          </head>
+          <body>
+            <main>
+              <div class="grid">
+                <section class="panel">
+                  <div class="eyebrow">mini-keycloak realm</div>
+                  <h1>Sign in to ${escapeHtml(data.realm)}</h1>
+                  <p>This is the issuer-side login page. Your app redirects here, the identity provider authenticates the user, and then sends an authorization code back to the client application.</p>
+                  <form method="post" action="${escapeHtml(getRealmLoginActionPath(config, data.realm))}">
+                    ${error ? `<div class="error">${escapeHtml(error)}</div>` : ""}
+                    <label>Username or email
+                      <input name="username" value="${escapeHtml(data.users[0]?.preferredUsername ?? "")}" />
+                    </label>
+                    <label>Password
+                      <input name="password" type="password" value="123456" />
+                    </label>
+                    <button type="submit">Continue</button>
+                  </form>
+                </section>
+                <aside class="stack">
+                  <section class="panel">
+                    <div class="title" style="margin-bottom: 14px;">Demo users</div>
+                    <div class="stack">${userCards}</div>
+                  </section>
+                  <section class="panel">
+                    <div class="title" style="margin-bottom: 14px;">Registered clients</div>
+                    <div class="stack">${clientCards}</div>
+                    <p class="tiny"><a href="${escapeHtml(`${getIssuerUiBasePath(config)}/admin` || "/admin")}">Open admin overview</a></p>
+                  </section>
+                </aside>
+              </div>
+            </main>
+          </body>
+        </html>`;
+
+      return new Response(html, {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+        },
+      });
+    },
+
+    async adminPage() {
+      const snapshot = await this.getAdminSnapshot();
+      const realmBlocks = snapshot.realms
+        .map(
+          (realm) => `
+            <section class="panel">
+              <div style="display:flex;justify-content:space-between;gap:16px;align-items:start;flex-wrap:wrap;">
+                <div>
+                  <div class="title" style="font-size:28px;">Realm: ${escapeHtml(realm.name)}</div>
+                  <div class="muted">${realm.userCount} users · ${realm.clientCount} clients</div>
+                </div>
+                <a class="pill" href="${escapeHtml(`${getIssuerUiBasePath(config)}/realms/${realm.name}/login` || `/realms/${realm.name}/login`)}">Open login</a>
+              </div>
+              <div class="split">
+                <div>
+                  <div class="eyebrow">Users</div>
+                  <div class="stack">
+                    ${realm.users
+                      .map(
+                        (user) => `
+                          <div class="card">
+                            <div class="title">${escapeHtml(user.name)}</div>
+                            <div class="muted">${escapeHtml(user.preferredUsername)} · ${escapeHtml(user.email)}</div>
+                            <div class="tiny">sub: ${escapeHtml(user.sub)}</div>
+                          </div>
+                        `
+                      )
+                      .join("")}
+                  </div>
+                </div>
+                <div>
+                  <div class="eyebrow">Clients</div>
+                  <div class="stack">
+                    ${realm.clients
+                      .map(
+                        (client) => `
+                          <div class="card">
+                            <div class="title">${escapeHtml(client.clientId)}</div>
+                            <div class="muted">${client.public ? "Public" : "Confidential"} · ${escapeHtml(client.tokenEndpointAuthMethod)}</div>
+                            <div class="tiny">Redirects: ${escapeHtml(client.redirectUris.join(", "))}</div>
+                          </div>
+                        `
+                      )
+                      .join("")}
+                  </div>
+                </div>
+              </div>
+            </section>
+          `
+        )
+        .join("");
+
+      const html = `<!doctype html>
+        <html lang="en">
+          <head>
+            <meta charset="utf-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1" />
+            <title>mini-keycloak admin</title>
+            <style>
+              body { margin: 0; font-family: ui-sans-serif, system-ui, sans-serif; background: #f4f4f5; color: #18181b; }
+              main { max-width: 1100px; margin: 0 auto; padding: 40px 24px; display:grid; gap:24px; }
+              .panel { background: white; border: 1px solid #e4e4e7; border-radius: 28px; padding: 28px; box-shadow: 0 8px 30px rgba(0,0,0,0.04); }
+              .eyebrow { text-transform: uppercase; letter-spacing: 0.2em; font-size: 12px; color: #71717a; margin-bottom: 14px; }
+              .stats { display:grid; gap:16px; grid-template-columns: repeat(3, 1fr); }
+              .card { border: 1px solid #e4e4e7; background: #fafafa; border-radius: 20px; padding: 16px; }
+              .title { font-weight: 600; color: #18181b; }
+              .muted { font-size: 14px; color: #52525b; margin-top: 4px; }
+              .tiny { font-size: 12px; color: #71717a; margin-top: 8px; }
+              .split { display:grid; gap:24px; grid-template-columns: repeat(2, 1fr); margin-top:24px; }
+              .stack { display:grid; gap:14px; margin-top:12px; }
+              .pill { border: 1px solid #d4d4d8; border-radius: 999px; padding: 10px 16px; color: #27272a; text-decoration:none; }
+              h1 { font-size: 40px; margin: 8px 0; }
+              p { color: #52525b; line-height: 1.6; }
+              @media (max-width: 900px) { .stats, .split { grid-template-columns: 1fr; } h1 { font-size: 32px; } }
+            </style>
+          </head>
+          <body>
+            <main>
+              <section class="panel">
+                <div class="eyebrow">mini-keycloak admin</div>
+                <h1>Issuer overview</h1>
+                <p>This page shows realms, clients, users, and live token state from the standalone mini-keycloak service.</p>
+              </section>
+              <section class="stats">
+                <div class="panel"><div class="muted">Authorization codes</div><div class="title" style="font-size:36px;margin-top:8px;">${snapshot.tokenCounts.authorizationCodes}</div></div>
+                <div class="panel"><div class="muted">Access tokens</div><div class="title" style="font-size:36px;margin-top:8px;">${snapshot.tokenCounts.accessTokens}</div></div>
+                <div class="panel"><div class="muted">Refresh tokens</div><div class="title" style="font-size:36px;margin-top:8px;">${snapshot.tokenCounts.refreshTokens}</div></div>
+              </section>
+              ${realmBlocks}
+            </main>
+          </body>
+        </html>`;
+
+      return new Response(html, {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+        },
+      });
+    },
+
     async getLoginPageData(realmName?: string) {
       const store = await storeAccess.read();
       const realm =

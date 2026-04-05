@@ -4,6 +4,9 @@ import { FileAdapter } from "mini-auth/adapters";
 import { KeycloakProvider } from "mini-auth-oidc";
 import { users } from "./users";
 
+const miniKeycloakBaseUrl =
+  process.env.NEXT_PUBLIC_MINI_KEYCLOAK_BASE_URL ?? "http://localhost:8080";
+
 export const { handlers, auth, signIn, signOut } = MiniAuth({
   secret: "super-secret",
   pages: {
@@ -49,10 +52,10 @@ export const { handlers, auth, signIn, signOut } = MiniAuth({
       },
     }),
     KeycloakProvider({
-      issuer: "/api/mock-oidc/realms/demo",
+      issuer: `${miniKeycloakBaseUrl}/realms/demo`,
       clientId: "mini-auth-demo-client",
       id: "keycloak",
-      name: "Keycloak Demo",
+      name: "Keycloak",
       scope: "openid profile email offline_access",
       checks: ["state", "pkce", "nonce"],
       requireIdToken: true,

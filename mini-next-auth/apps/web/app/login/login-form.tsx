@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { signIn } from "mini-auth";
 
+const miniKeycloakBaseUrl =
+  process.env.NEXT_PUBLIC_MINI_KEYCLOAK_BASE_URL ?? "http://localhost:8080";
+
 export function LoginForm() {
   const [email, setEmail] = useState("navneet@test.com");
   const [password, setPassword] = useState("123456");
@@ -68,17 +71,17 @@ export function LoginForm() {
         href="/api/auth/signin?provider=keycloak&redirectTo=%2Fdashboard"
         className="rounded-full border border-zinc-300 bg-white px-4 py-2 text-center text-sm font-medium text-zinc-900 transition-colors hover:bg-zinc-50 dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
       >
-        Sign in with Keycloak (demo)
+        Sign in with Keycloak service
       </a>
       <p className="text-sm text-zinc-500">
-        Both credentials and the mock Keycloak flow redirect to{" "}
+        Both credentials and the standalone Keycloak-like issuer redirect to{" "}
         <code>/dashboard</code>, which is protected by middleware.
       </p>
       <a
-        href="/mock-oidc/admin"
+        href={`${miniKeycloakBaseUrl}/admin`}
         className="text-sm font-medium text-zinc-700 underline underline-offset-4"
       >
-        Inspect the mini-keycloak admin view
+        Open the mini-keycloak admin view
       </a>
     </div>
   );

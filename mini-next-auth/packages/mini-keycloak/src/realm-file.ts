@@ -1,0 +1,114 @@
+import { readFile } from "node:fs/promises";
+import { MiniKeycloakClient, MiniKeycloakConfig, MiniKeycloakRealm, MiniKeycloakUser } from "./types.js";
+
+type RealmImportUser = {
+  id?: string;
+  username?: string;
+  email?: string;
+  firstName?: string;
+  lastName?: string;
+  enabled?: boolean;
+  credentials?: Array<{
+    type?: string;
+    value?: string;
+  }>;
+};
+
+type RealmImportClient = {
+  clientId?: string;
+  secret?: string;
+  publicClient?: boolean;
+  redirectUris?: string[];
+  postLogoutRedirectUris?: string[];
+  attributes?: Record<string, string>;
+  baseUrl?: string;
+};
+
+type RealmImport = {
+  realm?: string;
+  users?: RealmImportUser[];
+  clients?: RealmImportClient[];
+};
+
+function mapUser(user: RealmImportUser): MiniKeycloakUser | null {
+  if (user.enabled === false) {
+    return null;
+  }
+
+  const username = user.username ?? user.email ?? user.id;
+  const email = user.email ?? (username ? `${username}@example.com` : null);
+
+  if (!username || !email) {
+    return null;
+  }
+
+  const password = user.credentials?.find(
+    (credential) => credential.type === "password" && credential.value
+  )?.value;
+
+  return {
+    sub: user.id ?? username,
+    email,
+    name: [user.firstName, user.lastName].filter(Boolean).join(" ") || username,
+    preferredUsername: username,
+    password,
+  };
+}
+
+function parseTokenEndpointAuthMethod(attributes?: Record<string, string>) {
+  const method = attributes?.["token.endpoint.auth.method"];
+
+  if (
+    method === "none" ||
+    method === "client_secret_post" ||
+    method === "client_secret_basic"
+  ) {
+    return method;
+  }
+
+  return undefined;
+}
+
+function mapClient(client: RealmImportClient): MiniKeycloakClient | null {
+  if (!client.clientId) {
+    return null;
+  }
+
+  return {
+    clientId: client.clientId,
+    clientSecret: client.secret,
+    public: client.publicClient ?? !client.secret,
+    tokenEndpointAuthMethod:
+      parseTokenEndpointAuthMethod(client.attributes) ??
+      (client.publicClient ?? !client.secret
+        ? "none"
+        : "client_secret_post"),
+    redirectUris: client.redirectUris,
+    postLogoutRedirectUris:
+      client.postLogoutRedirectUris ??
+      (client.baseUrl ? [client.baseUrl] : undefined),
+  };
+}
+
+export async function loadRealmConfigFromFile(filePath: string) {
+  const content = await readFile(filePath, "utf8");
+  const parsed = JSON.parse(content) as RealmImport;
+  const realmName = parsed.realm ?? "demo";
+
+  const realm: MiniKeycloakRealm = {
+    name: realmName,
+    users: (parsed.users ?? [])
+      .map(mapUser)
+      .filter((user): user is MiniKeycloakUser => Boolean(user)),
+    clients: (parsed.clients ?? [])
+      .map(mapClient)
+      .filter((client): client is MiniKeycloakClient => Boolean(client)),
+  };
+
+  const config: MiniKeycloakConfig = {
+    realm: realmName,
+    realms: [realm],
+  };
+
+  return { realm, config };
+}
