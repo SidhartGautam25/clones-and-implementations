@@ -174,6 +174,8 @@ export async function createMiniKeycloakService(
         webRequest.method === "POST"
       ) {
         response = await keycloak.deleteUser(webRequest);
+      } else if (pathname === "/admin/users/toggle" && webRequest.method === "POST") {
+        response = await keycloak.toggleUser(webRequest);
       } else if (pathname === "/admin/clients" && webRequest.method === "POST") {
         response = await keycloak.createClient(webRequest);
       } else if (
@@ -181,6 +183,26 @@ export async function createMiniKeycloakService(
         webRequest.method === "POST"
       ) {
         response = await keycloak.deleteClient(webRequest);
+      } else if (
+        pathname === "/admin/clients/toggle" &&
+        webRequest.method === "POST"
+      ) {
+        response = await keycloak.toggleClient(webRequest);
+      } else if (
+        pathname === "/admin/clients/secret" &&
+        webRequest.method === "POST"
+      ) {
+        response = await keycloak.regenerateClientSecret(webRequest);
+      } else if (
+        pathname === "/admin/sessions/revoke" &&
+        webRequest.method === "POST"
+      ) {
+        response = await keycloak.revokeSession(webRequest);
+      } else if (
+        pathname === "/admin/tokens/revoke" &&
+        webRequest.method === "POST"
+      ) {
+        response = await keycloak.revokeToken(webRequest);
       } else if (
         /^\/realms\/[^/]+\/login$/.test(pathname) &&
         webRequest.method === "GET"

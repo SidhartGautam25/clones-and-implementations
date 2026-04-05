@@ -231,6 +231,14 @@ function getRealmSupportedAuthMethods(realm: MiniKeycloakRealm) {
   );
 }
 
+function isUserEnabled(user: MiniKeycloakUser | null | undefined) {
+  return Boolean(user && user.enabled !== false);
+}
+
+function isClientEnabled(client: MiniKeycloakClient | null | undefined) {
+  return Boolean(client && client.enabled !== false);
+}
+
 function revokeTokensForSessionState(
   store: Awaited<ReturnType<ReturnType<typeof createMiniKeycloakStore>["read"]>>,
   sessionState: string
@@ -246,6 +254,14 @@ function revokeTokensForSessionState(
       delete store.refreshTokens[token];
     }
   }
+}
+
+function revokeSingleToken(
+  store: Awaited<ReturnType<ReturnType<typeof createMiniKeycloakStore>["read"]>>,
+  token: string
+) {
+  delete store.accessTokens[token];
+  delete store.refreshTokens[token];
 }
 
 async function issueTokenSet(params: {
@@ -665,12 +681,20 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
                           <div class="card">
                             <div class="title">${escapeHtml(user.name)}</div>
                             <div class="muted">${escapeHtml(user.preferredUsername)} · ${escapeHtml(user.email)}</div>
+                            <div class="tiny">Status: ${user.enabled ? "enabled" : "disabled"}</div>
                             <div class="tiny">sub: ${escapeHtml(user.sub)}</div>
-                            <form method="post" action="${escapeHtml(`${getAdminPath(config)}/users/delete`)}" style="margin-top:10px;" onsubmit="return confirm('Delete user ${escapeHtml(user.preferredUsername)}?')">
+                            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
+                            <form method="post" action="${escapeHtml(`${getAdminPath(config)}/users/toggle`)}">
+                              <input type="hidden" name="realm" value="${escapeHtml(realm.name)}" />
+                              <input type="hidden" name="userSub" value="${escapeHtml(user.sub)}" />
+                              <button type="submit" style="background:#fff;border:1px solid #d4d4d8;color:#27272a;">${user.enabled ? "Disable" : "Enable"} user</button>
+                            </form>
+                            <form method="post" action="${escapeHtml(`${getAdminPath(config)}/users/delete`)}" onsubmit="return confirm('Delete user ${escapeHtml(user.preferredUsername)}?')">
                               <input type="hidden" name="realm" value="${escapeHtml(realm.name)}" />
                               <input type="hidden" name="userSub" value="${escapeHtml(user.sub)}" />
                               <button type="submit" style="background:#fff;border:1px solid #d4d4d8;color:#27272a;">Delete user</button>
                             </form>
+                            </div>
                           </div>
                         `
                       )
@@ -695,14 +719,31 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
                           <div class="card">
                             <div class="title">${escapeHtml(client.clientId)}</div>
                             <div class="muted">${client.public ? "Public" : "Confidential"} · ${escapeHtml(client.tokenEndpointAuthMethod)}</div>
+                            <div class="tiny">Status: ${client.enabled ? "enabled" : "disabled"}</div>
                             <div class="tiny">PKCE: ${client.requirePkce ? "required" : "optional"} · Nonce: ${client.requireNonce ? "required" : "optional"}</div>
                             <div class="tiny">Scopes: ${escapeHtml(client.allowedScopes.join(" "))}</div>
                             <div class="tiny">Redirects: ${escapeHtml(client.redirectUris.join(", "))}</div>
-                            <form method="post" action="${escapeHtml(`${getAdminPath(config)}/clients/delete`)}" style="margin-top:10px;" onsubmit="return confirm('Delete client ${escapeHtml(client.clientId)}?')">
+                            <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
+                            <form method="post" action="${escapeHtml(`${getAdminPath(config)}/clients/toggle`)}">
+                              <input type="hidden" name="realm" value="${escapeHtml(realm.name)}" />
+                              <input type="hidden" name="clientId" value="${escapeHtml(client.clientId)}" />
+                              <button type="submit" style="background:#fff;border:1px solid #d4d4d8;color:#27272a;">${client.enabled ? "Disable" : "Enable"} client</button>
+                            </form>
+                            ${
+                              !client.public
+                                ? `<form method="post" action="${escapeHtml(`${getAdminPath(config)}/clients/secret`)}">
+                              <input type="hidden" name="realm" value="${escapeHtml(realm.name)}" />
+                              <input type="hidden" name="clientId" value="${escapeHtml(client.clientId)}" />
+                              <button type="submit" style="background:#fff;border:1px solid #d4d4d8;color:#27272a;">Regenerate secret</button>
+                            </form>`
+                                : ""
+                            }
+                            <form method="post" action="${escapeHtml(`${getAdminPath(config)}/clients/delete`)}" onsubmit="return confirm('Delete client ${escapeHtml(client.clientId)}?')">
                               <input type="hidden" name="realm" value="${escapeHtml(realm.name)}" />
                               <input type="hidden" name="clientId" value="${escapeHtml(client.clientId)}" />
                               <button type="submit" style="background:#fff;border:1px solid #d4d4d8;color:#27272a;">Delete client</button>
                             </form>
+                            </div>
                           </div>
                         `
                       )
@@ -781,6 +822,54 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
                 <div class="panel"><div class="muted">Access tokens</div><div class="title" style="font-size:36px;margin-top:8px;">${snapshot.tokenCounts.accessTokens}</div></div>
                 <div class="panel"><div class="muted">Refresh tokens</div><div class="title" style="font-size:36px;margin-top:8px;">${snapshot.tokenCounts.refreshTokens}</div></div>
               </section>
+              <section class="panel">
+                <div class="eyebrow">Session Controls</div>
+                <div class="stack">
+                  ${
+                    snapshot.sessions.length
+                      ? snapshot.sessions
+                          .map(
+                            (session) => `
+                              <div class="card">
+                                <div class="title">${escapeHtml(session.sessionState)}</div>
+                                <div class="muted">${escapeHtml(session.clientId)} · ${escapeHtml(session.userSub)}</div>
+                                <div class="tiny">realm: ${escapeHtml(session.realmName)} · scope: ${escapeHtml(session.scope)}</div>
+                                <form method="post" action="${escapeHtml(`${getAdminPath(config)}/sessions/revoke`)}" style="margin-top:10px;">
+                                  <input type="hidden" name="sessionState" value="${escapeHtml(session.sessionState)}" />
+                                  <button type="submit">Revoke session</button>
+                                </form>
+                              </div>
+                            `
+                          )
+                          .join("")
+                      : `<div class="card"><div class="muted">No active sessions.</div></div>`
+                  }
+                </div>
+              </section>
+              <section class="panel">
+                <div class="eyebrow">Token Controls</div>
+                <div class="stack">
+                  ${
+                    snapshot.accessTokens.length
+                      ? snapshot.accessTokens
+                          .map(
+                            (token) => `
+                              <div class="card">
+                                <div class="title">${escapeHtml(token.token.slice(0, 24))}...</div>
+                                <div class="muted">${escapeHtml(token.clientId)} · ${escapeHtml(token.userSub)}</div>
+                                <div class="tiny">session: ${escapeHtml(token.sessionState)} · exp: ${String(token.expiresAt)}</div>
+                                <form method="post" action="${escapeHtml(`${getAdminPath(config)}/tokens/revoke`)}" style="margin-top:10px;">
+                                  <input type="hidden" name="token" value="${escapeHtml(token.token)}" />
+                                  <button type="submit">Revoke token</button>
+                                </form>
+                              </div>
+                            `
+                          )
+                          .join("")
+                      : `<div class="card"><div class="muted">No active access tokens.</div></div>`
+                  }
+                </div>
+              </section>
               ${realmBlocks}
             </main>
           </body>
@@ -811,10 +900,12 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
           email: user.email,
           name: user.name,
           preferredUsername: user.preferredUsername,
+          enabled: user.enabled !== false,
         })),
         clients: realm.clients.map((client) => ({
           clientId: client.clientId,
           public: client.public ?? false,
+          enabled: client.enabled !== false,
           tokenEndpointAuthMethod: getClientAuthMethod(client),
           requirePkce: client.requirePkce ?? false,
           requireNonce: client.requireNonce ?? false,
@@ -836,10 +927,12 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
             email: user.email,
             name: user.name,
             preferredUsername: user.preferredUsername,
+            enabled: user.enabled !== false,
           })),
           clients: realm.clients.map((client) => ({
             clientId: client.clientId,
             public: client.public ?? false,
+            enabled: client.enabled !== false,
             tokenEndpointAuthMethod: getClientAuthMethod(client),
             requirePkce: client.requirePkce ?? false,
             requireNonce: client.requireNonce ?? false,
@@ -847,6 +940,24 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
             redirectUris: client.redirectUris ?? [],
             postLogoutRedirectUris: client.postLogoutRedirectUris ?? [],
           })),
+        })),
+        sessions: Object.entries(store.refreshTokens).map(([token, record]) => ({
+          token,
+          realmName: record.realmName,
+          clientId: record.clientId,
+          userSub: record.userSub,
+          sessionState: record.sessionState,
+          authTime: record.authTime,
+          scope: record.scope,
+        })),
+        accessTokens: Object.entries(store.accessTokens).map(([token, record]) => ({
+          token,
+          realmName: record.realmName,
+          clientId: record.clientId,
+          userSub: record.userSub,
+          sessionState: record.sessionState,
+          expiresAt: record.expiresAt,
+          scope: record.scope,
         })),
         tokenCounts: {
           authorizationCodes: Object.keys(store.authorizationCodes).length,
@@ -908,6 +1019,7 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
         email,
         name,
         password,
+        enabled: existingUser?.enabled ?? true,
       };
 
       if (existingUser) {
@@ -951,6 +1063,30 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
       });
     },
 
+    async toggleUser(req: Request) {
+      const form = new URLSearchParams(await req.text());
+      const realmName = form.get("realm");
+      const userSub = form.get("userSub");
+      const store = await storeAccess.read();
+      const realm = store.realms.find((entry) => entry.name === realmName);
+      const user = realm?.users?.find((entry) => entry.sub === userSub);
+
+      if (!realm || !user) {
+        return createAdminRedirect(config, {
+          status: "error",
+          message: "Toggle user failed: user was not found.",
+        });
+      }
+
+      user.enabled = user.enabled === false ? true : false;
+      await storeAccess.write(store);
+
+      return createAdminRedirect(config, {
+        status: "success",
+        message: `${user.enabled === false ? "Disabled" : "Enabled"} user ${user.preferredUsername}.`,
+      });
+    },
+
     async createClient(req: Request) {
       const form = new URLSearchParams(await req.text());
       const realmName = form.get("realm");
@@ -990,11 +1126,18 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
           : clientSecret
             ? "client_secret_basic"
             : "client_secret_post";
+      const existingClientIndex = realm.clients.findIndex(
+        (client) => client.clientId === clientId
+      );
 
       const nextClient = {
         clientId,
         clientSecret: clientSecret || undefined,
         public: isPublic,
+        enabled:
+          existingClientIndex >= 0
+            ? realm.clients[existingClientIndex]?.enabled ?? true
+            : true,
         tokenEndpointAuthMethod,
         redirectUris,
         postLogoutRedirectUris,
@@ -1002,9 +1145,6 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
         requireNonce: form.get("requireNonce") === "on",
         allowedScopes,
       };
-      const existingClientIndex = realm.clients.findIndex(
-        (client) => client.clientId === clientId
-      );
 
       if (existingClientIndex >= 0) {
         realm.clients[existingClientIndex] = nextClient;
@@ -1046,6 +1186,103 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
       });
     },
 
+    async toggleClient(req: Request) {
+      const form = new URLSearchParams(await req.text());
+      const realmName = form.get("realm");
+      const clientId = form.get("clientId");
+      const store = await storeAccess.read();
+      const realm = store.realms.find((entry) => entry.name === realmName);
+      const client = realm?.clients.find((entry) => entry.clientId === clientId);
+
+      if (!realm || !client) {
+        return createAdminRedirect(config, {
+          status: "error",
+          message: "Toggle client failed: client was not found.",
+        });
+      }
+
+      client.enabled = client.enabled === false ? true : false;
+      await storeAccess.write(store);
+
+      return createAdminRedirect(config, {
+        status: "success",
+        message: `${client.enabled === false ? "Disabled" : "Enabled"} client ${client.clientId}.`,
+      });
+    },
+
+    async regenerateClientSecret(req: Request) {
+      const form = new URLSearchParams(await req.text());
+      const realmName = form.get("realm");
+      const clientId = form.get("clientId");
+      const store = await storeAccess.read();
+      const realm = store.realms.find((entry) => entry.name === realmName);
+      const client = realm?.clients.find((entry) => entry.clientId === clientId);
+
+      if (!realm || !client) {
+        return createAdminRedirect(config, {
+          status: "error",
+          message: "Secret rotation failed: client was not found.",
+        });
+      }
+
+      if (client.public) {
+        return createAdminRedirect(config, {
+          status: "error",
+          message: `Secret rotation failed: ${client.clientId} is a public client.`,
+        });
+      }
+
+      client.clientSecret = randomValue("secret");
+      await storeAccess.write(store);
+
+      return createAdminRedirect(config, {
+        status: "success",
+        message: `Regenerated secret for ${client.clientId}.`,
+      });
+    },
+
+    async revokeSession(req: Request) {
+      const form = new URLSearchParams(await req.text());
+      const sessionState = form.get("sessionState");
+      const store = await storeAccess.read();
+
+      if (!sessionState) {
+        return createAdminRedirect(config, {
+          status: "error",
+          message: "Session revoke failed: missing session state.",
+        });
+      }
+
+      revokeTokensForSessionState(store, sessionState);
+      await storeAccess.write(store);
+
+      return createAdminRedirect(config, {
+        status: "success",
+        message: `Revoked session ${sessionState}.`,
+      });
+    },
+
+    async revokeToken(req: Request) {
+      const form = new URLSearchParams(await req.text());
+      const token = form.get("token");
+      const store = await storeAccess.read();
+
+      if (!token) {
+        return createAdminRedirect(config, {
+          status: "error",
+          message: "Token revoke failed: missing token.",
+        });
+      }
+
+      revokeSingleToken(store, token);
+      await storeAccess.write(store);
+
+      return createAdminRedirect(config, {
+        status: "success",
+        message: "Revoked token.",
+      });
+    },
+
     async login(req: Request) {
       const url = new URL(req.url);
       const store = await storeAccess.read();
@@ -1075,9 +1312,14 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
             entry.sub === username
         ) ?? null;
 
-      if (!user || (user.password && user.password !== password)) {
+      if (!user || !isUserEnabled(user) || (user.password && user.password !== password)) {
         const redirectUrl = new URL(getRealmLoginPath(config, realm.name), url.origin);
-        redirectUrl.searchParams.set("error", "Invalid username or password");
+        redirectUrl.searchParams.set(
+          "error",
+          user && user.enabled === false
+            ? "User is disabled"
+            : "Invalid username or password"
+        );
         return Response.redirect(redirectUrl);
       }
 
@@ -1137,6 +1379,10 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
 
       if (!client) {
         return new Response("Invalid client_id", { status: 400 });
+      }
+
+      if (!isClientEnabled(client)) {
+        return new Response("Client is disabled", { status: 400 });
       }
 
       if (responseType !== "code") {
@@ -1273,6 +1519,10 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
         return Response.json({ error: "invalid_client" }, { status: 400 });
       }
 
+      if (!isClientEnabled(client)) {
+        return Response.json({ error: "invalid_client" }, { status: 400 });
+      }
+
       if (
         !isClientAuthenticationValid(
           client,
@@ -1309,9 +1559,11 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
 
         const user = getUserFromRealm(realm, record.userSub);
 
-        if (!user) {
+        if (!user || !isUserEnabled(user)) {
           return Response.json({ error: "invalid_grant" }, { status: 400 });
         }
+
+        const resolvedUser = user;
 
         const payload = await issueTokenSet({
           store,
@@ -1319,7 +1571,7 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
           realmName: realm.name,
           scope: record.scope,
           issuer,
-          user,
+          user: resolvedUser,
           authTime: record.authTime,
           sessionState: record.sessionState,
           nonce: record.nonce,
@@ -1378,9 +1630,11 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
 
       const user = getUserFromRealm(realm, record.userSub);
 
-      if (!user) {
+      if (!user || !isUserEnabled(user)) {
         return Response.json({ error: "invalid_grant" }, { status: 400 });
       }
+
+      const resolvedUser = user;
 
       delete store.authorizationCodes[code];
 
@@ -1390,7 +1644,7 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
         realmName: realm.name,
         scope: record.scope,
         issuer,
-        user,
+        user: resolvedUser,
         authTime: record.authTime,
         sessionState: record.sessionState,
         nonce: record.nonce,

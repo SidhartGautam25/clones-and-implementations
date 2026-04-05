@@ -4,6 +4,7 @@ export interface MiniKeycloakUser {
   name: string;
   preferredUsername: string;
   password?: string;
+  enabled?: boolean;
 }
 
 export interface MiniKeycloakClient {
@@ -16,6 +17,7 @@ export interface MiniKeycloakClient {
   requirePkce?: boolean;
   requireNonce?: boolean;
   allowedScopes?: string[];
+  enabled?: boolean;
 }
 
 export interface MiniKeycloakRealm {

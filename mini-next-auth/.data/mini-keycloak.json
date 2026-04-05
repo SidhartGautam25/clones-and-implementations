@@ -62,6 +62,25 @@
     }
   ],
   "authorizationCodes": {},
-  "accessTokens": {},
-  "refreshTokens": {}
+  "accessTokens": {
+    "access-1775410852021-mg1epztrer": {
+      "userSub": "navneet-keycloak",
+      "realmName": "demo",
+      "clientId": "mini-auth-demo-client",
+      "scope": "openid profile email offline_access",
+      "expiresAt": 1775411152,
+      "sessionState": "sid-1775410851978-tmn5x8g4aym"
+    }
+  },
+  "refreshTokens": {
+    "refresh-1775410852021-a5jcx5gzly9": {
+      "userSub": "navneet-keycloak",
+      "realmName": "demo",
+      "clientId": "mini-auth-demo-client",
+      "authTime": 1775410851,
+      "sessionState": "sid-1775410851978-tmn5x8g4aym",
+      "nonce": "TpL_WZpwS_nBQ6WJ4Mr-ZdFhlW5WzfbW",
+      "scope": "openid profile email offline_access"
+    }
+  }
 }

@@ -36,6 +36,7 @@ function userToImport(user: MiniKeycloakUser): RealmImportUser {
     username: user.preferredUsername,
     email: user.email,
     firstName: user.name,
+    enabled: user.enabled ?? true,
     credentials: user.password
       ? [
           {
@@ -59,6 +60,7 @@ function clientToImport(client: MiniKeycloakClient): RealmImportClient {
       "pkce.required": String(client.requirePkce ?? false),
       "nonce.required": String(client.requireNonce ?? false),
       "allowed.scopes": (client.allowedScopes ?? []).join(" "),
+      "enabled": String(client.enabled ?? true),
     },
   };
 }
@@ -85,6 +87,7 @@ function mapUser(user: RealmImportUser): MiniKeycloakUser | null {
     name: [user.firstName, user.lastName].filter(Boolean).join(" ") || username,
     preferredUsername: username,
     password,
+    enabled: user.enabled ?? true,
   };
 }
 
@@ -158,6 +161,7 @@ function mapClient(client: RealmImportClient): MiniKeycloakClient | null {
     requirePkce: parseBooleanAttribute(client.attributes, "pkce.required"),
     requireNonce: parseBooleanAttribute(client.attributes, "nonce.required"),
     allowedScopes: parseCsvAttribute(client.attributes, "allowed.scopes"),
+    enabled: parseBooleanAttribute(client.attributes, "enabled") ?? true,
   };
 }
 
