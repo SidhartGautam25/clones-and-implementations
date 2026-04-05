@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { MiniKeycloakClient, MiniKeycloakConfig, MiniKeycloakRealm, MiniKeycloakUser } from "./types.js";
 
 type RealmImportUser = {
@@ -29,6 +29,39 @@ type RealmImport = {
   users?: RealmImportUser[];
   clients?: RealmImportClient[];
 };
+
+function userToImport(user: MiniKeycloakUser): RealmImportUser {
+  return {
+    id: user.sub,
+    username: user.preferredUsername,
+    email: user.email,
+    firstName: user.name,
+    credentials: user.password
+      ? [
+          {
+            type: "password",
+            value: user.password,
+          },
+        ]
+      : undefined,
+  };
+}
+
+function clientToImport(client: MiniKeycloakClient): RealmImportClient {
+  return {
+    clientId: client.clientId,
+    secret: client.clientSecret,
+    publicClient: client.public,
+    redirectUris: client.redirectUris,
+    postLogoutRedirectUris: client.postLogoutRedirectUris,
+    attributes: {
+      "token.endpoint.auth.method": client.tokenEndpointAuthMethod ?? "none",
+      "pkce.required": String(client.requirePkce ?? false),
+      "nonce.required": String(client.requireNonce ?? false),
+      "allowed.scopes": (client.allowedScopes ?? []).join(" "),
+    },
+  };
+}
 
 function mapUser(user: RealmImportUser): MiniKeycloakUser | null {
   if (user.enabled === false) {
@@ -149,4 +182,21 @@ export async function loadRealmConfigFromFile(filePath: string) {
   };
 
   return { realm, config };
+}
+
+export function serializeRealmConfig(realm: MiniKeycloakRealm) {
+  const payload: RealmImport = {
+    realm: realm.name,
+    users: (realm.users ?? []).map(userToImport),
+    clients: realm.clients.map(clientToImport),
+  };
+
+  return JSON.stringify(payload, null, 2);
+}
+
+export async function writeRealmConfigToFile(
+  filePath: string,
+  realm: MiniKeycloakRealm
+) {
+  await writeFile(filePath, serializeRealmConfig(realm), "utf8");
 }

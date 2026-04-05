@@ -646,7 +646,14 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
                   <div class="title" style="font-size:28px;">Realm: ${escapeHtml(realm.name)}</div>
                   <div class="muted">${realm.userCount} users · ${realm.clientCount} clients</div>
                 </div>
-                <a class="pill" href="${escapeHtml(`${getIssuerUiBasePath(config)}/realms/${realm.name}/login` || `/realms/${realm.name}/login`)}">Open login</a>
+                <div style="display:flex;gap:12px;flex-wrap:wrap;">
+                  <a class="pill" href="${escapeHtml(`${getIssuerUiBasePath(config)}/realms/${realm.name}/login` || `/realms/${realm.name}/login`)}">Open login</a>
+                  <a class="pill" href="${escapeHtml(`${getAdminPath(config)}/export?realm=${encodeURIComponent(realm.name)}`)}">Download realm export</a>
+                  <form method="post" action="${escapeHtml(`${getAdminPath(config)}/export/save`)}">
+                    <input type="hidden" name="realm" value="${escapeHtml(realm.name)}" />
+                    <button type="submit">Save realm to file</button>
+                  </form>
+                </div>
               </div>
               <div class="split">
                 <div>
@@ -759,6 +766,15 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
                     ? `<div class="flash ${escapeHtml(flashStatus)}" style="margin-top:16px;">${escapeHtml(flashMessage)}</div>`
                     : ""
                 }
+                <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:18px;">
+                  <form method="post" action="${escapeHtml(`${getAdminPath(config)}/import`)}">
+                    <button type="submit">Import realm.json</button>
+                  </form>
+                  <a class="pill" href="${escapeHtml(`${getAdminPath(config)}/export`)}">Export current realm config</a>
+                  <form method="post" action="${escapeHtml(`${getAdminPath(config)}/export/save`)}">
+                    <button type="submit">Save current state to realm.json</button>
+                  </form>
+                </div>
               </section>
               <section class="stats">
                 <div class="panel"><div class="muted">Authorization codes</div><div class="title" style="font-size:36px;margin-top:8px;">${snapshot.tokenCounts.authorizationCodes}</div></div>
@@ -838,6 +854,24 @@ export function createMiniKeycloak(config: MiniKeycloakConfig = {}) {
           refreshTokens: Object.keys(store.refreshTokens).length,
         },
       };
+    },
+
+    async importRealms(realms: MiniKeycloakRealm[]) {
+      const store = await storeAccess.read();
+      store.realms = realms;
+      store.authorizationCodes = {};
+      store.accessTokens = {};
+      store.refreshTokens = {};
+      await storeAccess.write(store);
+    },
+
+    async getRealm(realmName?: string) {
+      const store = await storeAccess.read();
+      return (
+        store.realms.find((realm) => realm.name === realmName) ??
+        store.realms[0] ??
+        null
+      );
     },
 
     async createUser(req: Request) {

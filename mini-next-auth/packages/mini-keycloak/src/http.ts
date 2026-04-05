@@ -1,7 +1,11 @@
 import { createServer, IncomingMessage, ServerResponse } from "node:http";
 import { AddressInfo } from "node:net";
 import { createMiniKeycloak } from "./server.js";
-import { loadRealmConfigFromFile } from "./realm-file.js";
+import {
+  loadRealmConfigFromFile,
+  serializeRealmConfig,
+  writeRealmConfigToFile,
+} from "./realm-file.js";
 import { MiniKeycloakConfig } from "./types.js";
 
 async function nodeRequestToWebRequest(req: IncomingMessage) {
@@ -112,6 +116,57 @@ export async function createMiniKeycloakService(
         response = createHomePage(new URL(webRequest.url).origin);
       } else if (pathname === "/admin" && webRequest.method === "GET") {
         response = await keycloak.adminPage(webRequest);
+      } else if (pathname === "/admin/import" && webRequest.method === "POST") {
+        if (!realmFile) {
+          response = new Response("realm file is not configured", { status: 400 });
+        } else {
+          const imported = await loadRealmConfigFromFile(realmFile);
+          await keycloak.importRealms(imported.config.realms ?? []);
+          response = new Response(null, {
+            status: 302,
+            headers: {
+              Location:
+                "/admin?status=success&message=" +
+                encodeURIComponent("Imported realm configuration from realm.json."),
+            },
+          });
+        }
+      } else if (pathname === "/admin/export" && webRequest.method === "GET") {
+        const realmName = new URL(webRequest.url).searchParams.get("realm") ?? undefined;
+        const realm = await keycloak.getRealm(realmName);
+
+        if (!realm) {
+          response = new Response("realm not found", { status: 404 });
+        } else {
+          response = new Response(serializeRealmConfig(realm), {
+            headers: {
+              "Content-Type": "application/json; charset=utf-8",
+              "Content-Disposition": `attachment; filename="${realm.name}-realm.json"`,
+            },
+          });
+        }
+      } else if (pathname === "/admin/export/save" && webRequest.method === "POST") {
+        if (!realmFile) {
+          response = new Response("realm file is not configured", { status: 400 });
+        } else {
+          const form = new URLSearchParams(await webRequest.text());
+          const realmName = form.get("realm") ?? undefined;
+          const realm = await keycloak.getRealm(realmName);
+
+          if (!realm) {
+            response = new Response("realm not found", { status: 404 });
+          } else {
+            await writeRealmConfigToFile(realmFile, realm);
+            response = new Response(null, {
+              status: 302,
+              headers: {
+                Location:
+                  "/admin?status=success&message=" +
+                  encodeURIComponent("Saved current realm state back to realm.json."),
+              },
+            });
+          }
+        }
       } else if (pathname === "/admin/users" && webRequest.method === "POST") {
         response = await keycloak.createUser(webRequest);
       } else if (
