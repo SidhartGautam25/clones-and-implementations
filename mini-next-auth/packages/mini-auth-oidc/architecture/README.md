@@ -6,6 +6,6 @@ Read these chapters in order.
 2. [second](./second.md)
 3. [third](./third.md)
 4. [fourth](./fourth.md)
+5. [fifth](./fifth.md)
 
 This folder is only about `mini-auth-oidc`.
-

@@ -8,6 +8,6 @@ Read these chapters in order.
 4. [fourth](./fourth.md)
 5. [fifth](./fifth.md)
 6. [sixth](./sixth.md)
+7. [seventh](./seventh.md)
 
 This folder is only about `mini-keycloak`.
-

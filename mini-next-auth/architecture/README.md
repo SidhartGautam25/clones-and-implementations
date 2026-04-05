@@ -12,6 +12,8 @@ Read these chapters in order.
 8. [eighth](./eighth.md)
 9. [ninth](./ninth.md)
 10. [tenth](./tenth.md)
+11. [eleventh](./eleventh.md)
+12. [twelfth](./twelfth.md)
 
 The goal of this folder is simple:
 
