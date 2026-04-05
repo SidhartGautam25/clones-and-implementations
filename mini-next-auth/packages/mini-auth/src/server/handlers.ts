@@ -1,8 +1,8 @@
 // src/handlers.ts
 
-import { clearSessionCookie, setSessionCookie } from "./cookie.js";
-import { createToken } from "./jwt.js";
-import { MiniAuthConfig, Provider } from "./types.js";
+import { clearSessionCookie, setSessionCookie } from "../shared/cookie.js";
+import { createToken } from "../shared/jwt.js";
+import { MiniAuthConfig, Provider } from "../shared/types.js";
 import {
   canSignIn,
   createSessionForUser,
@@ -17,7 +17,7 @@ import {
   finishOAuthCallback,
   getOAuthCallbackProvider,
   isOAuthProvider,
-} from "./oauth.js";
+} from "../providers/oauth.js";
 
 function getCredentialsProvider(providers: Provider[]) {
   return providers.find((provider) => provider.type === "credentials") ?? null;

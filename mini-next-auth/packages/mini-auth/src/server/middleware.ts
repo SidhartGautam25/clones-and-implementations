@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { MiniAuthConfig } from "./types.js";
+import { MiniAuthConfig } from "../shared/types.js";
 import { getAuthPages, resolveSession } from "./session-store.js";
 
 export function createMiddleware(config: MiniAuthConfig) {

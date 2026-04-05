@@ -1,11 +1,11 @@
-import { clearCookie, getCookie } from "./cookie.js";
+import { clearCookie, getCookie } from "../shared/cookie.js";
 import {
   Account,
   OAuthCheck,
   OAuthProviderInstance,
   OAuthTokens,
   User,
-} from "./types.js";
+} from "../shared/types.js";
 
 function base64UrlEncode(value: Uint8Array) {
   return Buffer.from(value)

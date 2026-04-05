@@ -1,4 +1,4 @@
-import { AuthPages } from "../types.js";
+import { AuthPages } from "../shared/types.js";
 
 export type SignInOptions = {
   redirectTo?: string;

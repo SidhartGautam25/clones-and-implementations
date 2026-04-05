@@ -1,5 +1,5 @@
-import { getSessionFromCookie, setSessionCookie } from "./cookie.js";
-import { createToken, verifyToken, verifyTokenEdge } from "./jwt.js";
+import { getSessionFromCookie, setSessionCookie } from "../shared/cookie.js";
+import { createToken, verifyToken, verifyTokenEdge } from "../shared/jwt.js";
 import {
   Account,
   AuthToken,
@@ -8,7 +8,7 @@ import {
   Session,
   SignInCallbackParams,
   User,
-} from "./types.js";
+} from "../shared/types.js";
 
 function getSessionStrategy(config: MiniAuthConfig) {
   if (config.session?.strategy) {

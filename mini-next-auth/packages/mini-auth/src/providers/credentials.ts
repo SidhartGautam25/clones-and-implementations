@@ -1,4 +1,7 @@
-import { CredentialsProviderConfig, CredentialsProviderInstance } from "./types.js";
+import {
+  CredentialsProviderConfig,
+  CredentialsProviderInstance,
+} from "../shared/types.js";
 
 export function CredentialsProvider(
   config: CredentialsProviderConfig

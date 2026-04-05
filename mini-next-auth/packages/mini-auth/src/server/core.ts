@@ -1,7 +1,7 @@
-import { MiniAuthConfig } from "./types.js";
+import { MiniAuthConfig } from "../shared/types.js";
 import { createHandlers } from "./handlers.js";
 import { createMiddleware } from "./middleware.js";
-import { createClientHelpers } from "./react/client-helpers.js";
+import { createClientHelpers } from "../client/client-helpers.js";
 import { resolveSession } from "./session-store.js";
 
 export function MiniAuth(config: MiniAuthConfig) {

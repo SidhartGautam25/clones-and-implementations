@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { AdapterAccount, AuthAdapter, User } from "../types.js";
+import { AdapterAccount, AuthAdapter, User } from "../shared/types.js";
 
 type StoredSession = {
   sessionToken: string;

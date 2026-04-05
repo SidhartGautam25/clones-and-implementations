@@ -1,4 +1,4 @@
-import { AdapterAccount, AuthAdapter, User } from "../types.js";
+import { AdapterAccount, AuthAdapter, User } from "../shared/types.js";
 
 type StoredSession = {
   sessionToken: string;

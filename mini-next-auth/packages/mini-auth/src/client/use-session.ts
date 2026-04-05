@@ -10,7 +10,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Session } from "../types.js";
+import { Session } from "../shared/types.js";
 export { signIn, signOut } from "./client-helpers.js";
 export type { SignInOptions, SignOutOptions } from "./client-helpers.js";
 
